@@ -159,7 +159,7 @@ class TestMCPWithApiClient:
         assert fetched_after_ctx["context"]["updated_by"] == test_user.username
         assert "timestamp" in fetched_after_ctx["context"]
 
-        # 6. Log progress with proof via MCP tool (rejects 'done', invalid statuses, and empty agent_id; accepts valid lowercase)
+        # 6. Log progress with git_proof via MCP.
         with pytest.raises(ValueError, match="The 'done' status can only be set by a human"):
             log_work_item_progress(key=item_key, summary="Try done", agent_id="claude-code/sonnet/sess-1", status="done")
         with pytest.raises(ValueError, match="Invalid status 'completed'"):
@@ -172,13 +172,13 @@ class TestMCPWithApiClient:
             summary="Shipped MCP integration",
             agent_id="claude-code/sonnet-4-5/sess-1",
             agent_hostname="worker-node-1",
-            proof="git:sha-987abc",
+            git_proof="https://github.com/org/repo/commit/987abc0",
             status="in progress"
         )
         assert prog["summary"] == "Shipped MCP integration"
         assert prog["agent_id"] == "claude-code/sonnet-4-5/sess-1"
         assert prog["agent_hostname"] == "worker-node-1"
-        assert prog["proof"] == "git:sha-987abc"
+        assert prog["git_proof"] == "https://github.com/org/repo/commit/987abc0"
         assert prog["status"] == "in progress"
         assert prog["created_by"] == test_user.username
         assert "created_at" in prog
@@ -194,13 +194,13 @@ class TestMCPWithApiClient:
             key=item_key,
             progress_id=prog_id,
             summary="Shipped MCP integration with tests",
-            proof="git:sha-final",
+            git_proof="https://github.com/org/repo/pull/42",
             agent_id="claude-code/sonnet-4-5/sess-2",
             agent_hostname="worker-node-2",
             status="review"
         )
         assert updated_prog["summary"] == "Shipped MCP integration with tests"
-        assert updated_prog["proof"] == "git:sha-final"
+        assert updated_prog["git_proof"] == "https://github.com/org/repo/pull/42"
         assert updated_prog["agent_id"] == "claude-code/sonnet-4-5/sess-2"
         assert updated_prog["agent_hostname"] == "worker-node-2"
         assert updated_prog["status"] == "review"
@@ -520,7 +520,6 @@ class TestMCPWithApiClient:
             key=sup_key,
             summary="Granted group permission",
             agent_id="support-agent/sonnet/sess-42",
-            proof="ldap-change-42",
             status="review"
         )
 
@@ -577,7 +576,7 @@ class TestMCPWithApiClient:
             allowed = {b.get("type") for b in tool.input_schema["properties"][field]["anyOf"]}
             assert allowed == {"integer", "string"}, f"{field} must accept JSON ints and strings"
 
-    def test_session_url_in_mcp_tools(self, ninja_client, test_project, test_user, test_api_key):
+    def test_session_url_and_source_in_mcp_tools(self, ninja_client, test_project, test_user, test_api_key):
         from mcp_server.server import (
             create_user_support_ticket,
             update_user_support_ticket,
@@ -591,31 +590,59 @@ class TestMCPWithApiClient:
             "https://pi-lfcb.dtasev.co.uk/server/"
             "aHR0cHM6Ly9waS1sZmNiLmR0YXNldi5jby51aw/session/ses_ded3bdf8dffeD2RGxqDRs0IG0T"
         )
+        jira_url = "https://jira.example.com/browse/DAV-42"
+        teams_url = "https://teams.microsoft.com/l/message/channel/123"
         created = create_work_item(
             title="MCP Session Task",
             project_key=test_project.key,
             session_url=sample_url,
+            source=jira_url,
         )
         assert created["session_url"] == sample_url
         assert get_work_item(key=created["key"])["session_url"] == sample_url
+        assert get_work_item(key=created["key"])["source"] == jira_url
 
         updated_url = "https://pi-lfcb.dtasev.co.uk/server/xyz/session/ses_2"
-        updated = update_work_item(key=created["key"], session_url=updated_url)
+        updated = update_work_item(key=created["key"], session_url=updated_url, source=teams_url)
         assert updated["session_url"] == updated_url
+        assert updated["source"] == teams_url
 
         # Updating another field without session_url preserves the existing session_url
         preserved = update_work_item(key=created["key"], title="MCP Session Task Renamed")
         assert preserved["session_url"] == updated_url
+        assert preserved["source"] == teams_url
 
-        cleared = update_work_item(key=created["key"], session_url="")
+        cleared = update_work_item(key=created["key"], session_url="", source="")
         assert cleared["session_url"] == ""
+        assert cleared["source"] == ""
 
         sup = create_user_support_ticket(
             title="MCP Support Session",
             project_key=test_project.key,
             session_url=sample_url,
+            source=jira_url,
         )
         assert sup["session_url"] == sample_url
-        sup_updated = update_user_support_ticket(key=sup["key"], session_url=updated_url)
+        assert sup["source"] == jira_url
+        sup_updated = update_user_support_ticket(key=sup["key"], session_url=updated_url, source=teams_url)
         assert sup_updated["session_url"] == updated_url
         assert get_user_support_ticket(key=sup["key"])["session_url"] == updated_url
+        assert get_user_support_ticket(key=sup["key"])["source"] == teams_url
+
+    def test_deployment_steps_in_work_item_tools_and_list(self, ninja_client, test_project, test_api_key):
+        _, raw_key = test_api_key
+        set_client(InProcessDavaiClient(ninja_client, api_key=raw_key))
+        steps = "1. Apply the migration.\n2. Verify the service."
+
+        item = create_work_item(title="Deploy the service", project_key=test_project.key, deployment_steps=steps)
+        key = item["key"]
+        assert item["deployment_steps"] == steps
+        assert get_work_item(key=key)["deployment_steps"] == steps
+
+        response = ninja_client.get(f"/work-items?project_key={test_project.key}", headers={"X-API-Key": raw_key})
+        assert response.status_code == 200
+        assert next(row for row in response.json() if row["key"] == key)["deployment_steps"] == steps
+
+        assert update_work_item(key=key, title="Updated title")["deployment_steps"] == steps
+        assert update_work_item(key=key, deployment_steps="Verify the service.")["deployment_steps"] == "Verify the service."
+        assert update_work_item(key=key, deployment_steps="")["deployment_steps"] == ""

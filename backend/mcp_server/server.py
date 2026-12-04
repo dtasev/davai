@@ -74,7 +74,9 @@ def create_work_item(
     sprint_id: Optional[int] = None,
     release_id: Optional[int] = None,
     start_date: Optional[str] = None,
-    target_date: Optional[str] = None
+    target_date: Optional[str] = None,
+    source: str = "",
+    deployment_steps: str = "",
 ) -> Dict[str, Any]:
     """
     Create a new work item in Davai.
@@ -97,6 +99,8 @@ def create_work_item(
         release_id: Optional release ID to tag with.
         start_date: Optional start date (YYYY-MM-DD or ISO format).
         target_date: Optional target completion date (YYYY-MM-DD or ISO format).
+        source: Optional ticket source. Use the full Jira or Teams URL when available.
+        deployment_steps: Optional steps to deploy this work item to production.
     """
     if status is not None:
         clean_status = status.strip().lower()
@@ -110,6 +114,8 @@ def create_work_item(
         title=title,
         project_key=project_key,
         description=description,
+        source=source,
+        deployment_steps=deployment_steps,
         priority=priority,
         status=status,
         active_assignee_username=active_assignee_username,
@@ -135,7 +141,9 @@ def update_work_item(
     sprint_id: Optional[int] = None,
     release_id: Optional[int] = None,
     start_date: Optional[str] = None,
-    target_date: Optional[str] = None
+    target_date: Optional[str] = None,
+    source: Optional[str] = None,
+    deployment_steps: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Update fields of an existing work item, including setting or clearing dates.
@@ -148,6 +156,8 @@ def update_work_item(
         active_assignee_username: Optional username to assign to. Pass empty string to unassign.
         parent_key: Optional parent key to reparent or nest this work item.
         session_url: Optional URL to the live agent session. Pass empty string '' to clear.
+        source: Optional ticket source. Use the full URL when available. Pass an empty string to clear it.
+        deployment_steps: Steps to deploy this work item to production. Pass an empty string to clear them.
         sprint_id: Optional sprint ID to assign to. Pass 0 to remove from sprint.
         release_id: Optional release ID to tag with. Pass 0 to remove from release.
         start_date: Optional start date (YYYY-MM-DD or ISO format). Pass empty string '' or 'clear' to clear/unset.
@@ -173,6 +183,10 @@ def update_work_item(
         kwargs["parent_key"] = parent_key
     if session_url is not None:
         kwargs["session_url"] = session_url
+    if source is not None:
+        kwargs["source"] = source
+    if deployment_steps is not None:
+        kwargs["deployment_steps"] = deployment_steps
     if sprint_id is not None:
         kwargs["sprint_id"] = sprint_id
     if release_id is not None:
@@ -205,7 +219,7 @@ def log_work_item_progress(
     key: str,
     summary: str,
     agent_id: str,
-    proof: str = "",
+    git_proof: str = "",
     status: str = "in progress",
     agent_hostname: str = "",
 ) -> Dict[str, Any]:
@@ -215,7 +229,7 @@ def log_work_item_progress(
         key: Work item key (e.g. 'DAV-1').
         summary: Summary of the step completed, decision made, or current obstacle.
         agent_id: Required agent/model/session identifier in the format '<agent>/<model>/<session-id>' (e.g. 'claude-code/claude-sonnet-4-5/sess-123').
-        proof: If the work is version controlled, this should be a feature branch or a git sha; if not, then a link to the destination or artifact.
+        git_proof: Optional full GitHub URL for the commit SHA or pull request.
         status: Step status ('todo', 'planned', 'in progress', 'blocked', 'review', 'cancelled'). Defaults to 'in progress'. Note: 'done' is reserved for human verification in the frontend and is refused by MCP.
         agent_hostname: Optional hostname of the machine on which the agent is running so the user can find the session again.
     """
@@ -232,7 +246,7 @@ def log_work_item_progress(
         key=key,
         summary=summary,
         agent_id=clean_agent_id,
-        proof=proof,
+        git_proof=git_proof,
         status=clean_status,
         agent_hostname=clean_agent_hostname,
     )
@@ -243,18 +257,18 @@ def update_work_item_progress(
     progress_id: int,
     summary: Optional[str] = None,
     agent_id: Optional[str] = None,
-    proof: Optional[str] = None,
+    git_proof: Optional[str] = None,
     status: Optional[str] = None,
     agent_hostname: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Update an existing progress entry for a work item (e.g. to fix a typo or update proof/status).
+    Update an existing progress entry for a work item.
     Args:
         key: Work item key (e.g. 'DAV-1').
         progress_id: ID of the progress entry to update.
         summary: Optional new summary or description of the progress/step.
         agent_id: Optional updated agent/model/session identifier (e.g. '<agent>/<model>/<session-id>').
-        proof: Optional new proof (git sha, feature branch, or artifact link).
+        git_proof: Optional full GitHub URL for the commit SHA or pull request. Use an empty string to clear it.
         status: Optional new status ('todo', 'planned', 'in progress', 'blocked', 'review', 'cancelled'). Note: 'done' is reserved for human verification in the frontend and is refused by MCP.
         agent_hostname: Optional updated hostname of the machine on which the agent is running so the user can find the session again.
     """
@@ -265,8 +279,8 @@ def update_work_item_progress(
         kwargs["agent_id"] = agent_id
     if agent_hostname is not None:
         kwargs["agent_hostname"] = agent_hostname
-    if proof is not None:
-        kwargs["proof"] = proof
+    if git_proof is not None:
+        kwargs["git_proof"] = git_proof
     if status is not None:
         clean_status = status.strip().lower()
         if clean_status == "done":
@@ -718,7 +732,7 @@ def create_user_support_ticket(
         status: Status ('todo', 'planned', 'in progress', 'blocked', 'review', 'cancelled'). Defaults to 'todo'. Note: 'done' is not permitted via MCP.
         active_assignee_username: Optional username of assigned user. Defaults to the current user (creator) if omitted. Pass empty string to leave unassigned.
         parent_key: Optional parent ticket key for subtasks.
-        source: Optional source reference (e.g. requester or external URL).
+        source: Optional ticket source. Use the full Jira or Teams URL when available.
         session_url: Optional URL to the live agent session (e.g. OpenCode web session).
         start_date: Optional start date (YYYY-MM-DD or ISO format).
         target_date: Optional target completion date (YYYY-MM-DD or ISO format).
@@ -758,6 +772,7 @@ def update_user_support_ticket(
     session_url: Optional[str] = None,
     start_date: Optional[str] = None,
     target_date: Optional[str] = None,
+    source: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Update fields of an existing user support ticket (<PROJECT>-SUP-<ID>), including setting or clearing dates.
@@ -770,6 +785,7 @@ def update_user_support_ticket(
         active_assignee_username: Optional username to assign to. Pass empty string to unassign.
         parent_key: Optional parent key to reparent or nest this ticket.
         session_url: Optional URL to the live agent session. Pass empty string '' to clear.
+        source: Optional ticket source. Use the full URL when available. Pass an empty string to clear it.
         start_date: Optional start date (YYYY-MM-DD or ISO format). Pass empty string '' or 'clear' to clear/unset.
         target_date: Optional target date (YYYY-MM-DD or ISO format). Pass empty string '' or 'clear' to clear/unset.
     """
@@ -793,6 +809,8 @@ def update_user_support_ticket(
         kwargs["parent_key"] = parent_key
     if session_url is not None:
         kwargs["session_url"] = session_url
+    if source is not None:
+        kwargs["source"] = source
     if start_date is not None:
         kwargs["start_date"] = start_date
     if target_date is not None:
@@ -831,4 +849,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

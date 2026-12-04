@@ -106,7 +106,7 @@ export interface ProgressEntry {
   agent_id?: string
   agent_hostname?: string
   summary: string
-  proof: string
+  git_proof: string
   status: ProgressStatus
   created_at: string
   updated_at?: string | null
@@ -135,6 +135,7 @@ export interface WorkItem {
   watching: string[]
   source: string
   session_url?: string
+  deployment_steps?: string
   start_date: string | null
   target_date: string | null
   sprint_id: number | null
@@ -298,4 +299,3 @@ export interface TrackedItem {
   added_at: string
   target_date: string | null
 }
-

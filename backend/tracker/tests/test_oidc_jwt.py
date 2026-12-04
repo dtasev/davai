@@ -12,7 +12,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from tracker.auth import verify_oidc_jwt
+from tracker.auth import JWTAuth, verify_oidc_jwt
 
 ISSUER = "https://idp.example/auth/realms/ecmwf"
 AUDIENCE = "davai"
@@ -89,3 +89,15 @@ class TestVerifyOIDCJwt:
         assert verify_oidc_jwt("not-a-jwt") is None
         assert verify_oidc_jwt("") is None
         assert verify_oidc_jwt(None) is None
+
+    def test_jwt_only_auth_does_not_send_rejected_tokens_to_userinfo(self, settings, monkeypatch):
+        from tracker import auth
+
+        settings.OIDC_ALLOW_OPAQUE_TOKENS = False
+
+        def unexpected_userinfo(*args):
+            pytest.fail("JWT-only authentication must not call UserInfo.")
+
+        monkeypatch.setattr(auth, "verify_oidc_userinfo", unexpected_userinfo)
+
+        assert JWTAuth().authenticate(None, _token(aud="account")) is None

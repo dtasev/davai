@@ -14,7 +14,7 @@ This is done via a different ways:
 - MCP tooling allowing most actions we want to allow an agent to do.
 - Special fields for agents - such as "LLM context" and a "Progress" list. The idea is this:
   - "LLM context" is more or less equivalent to a skill but focussed on the specific work item. It will contain relevant context so an agent can pick up quickly.
-  - "Progress" list is more or less like a branch with commits. It's not intended to be edited, but updated as the work item moves forwards. Each one requires "proof" of the work, e.g. commit sha, PR link, or even a link to a Jira or Github Issues for a blocker; and a "agent_id" which guides the agent to put its own agent/model/session and host in there so you can find that session again if you need to.
+  - Add a progress entry for each completed step, decision, or blocker. For `git_proof`, use the full GitHub URL for the commit SHA or pull request. The `agent_id` records the agent, model, and session. The optional `agent_hostname` records the agent's host.
 
 Marking as done, i.e. resolving, an item can only be done by the human. The furthrest an agent can get to is "Review". This is intentional.
 

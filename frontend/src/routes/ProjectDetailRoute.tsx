@@ -33,12 +33,12 @@ export interface ProjectDetailOutletContext {
   handleUpdateContext: (key: string, contextText: string) => Promise<void>
   handleAddProgress: (
     key: string,
-    entry: { summary: string; proof: string; status: string; agent_id?: string; agent_hostname?: string }
+    entry: { summary: string; git_proof: string; status: string; agent_id?: string; agent_hostname?: string }
   ) => Promise<void>
   handleUpdateProgress: (
     key: string,
     progressId: number,
-    entry: { summary?: string; proof?: string; status?: string; agent_id?: string; agent_hostname?: string }
+    entry: { summary?: string; git_proof?: string; status?: string; agent_id?: string; agent_hostname?: string }
   ) => Promise<ProgressEntry>
   handleDeleteProgress: (key: string, progressId: number) => Promise<void>
   handleDeleteSprint: (sprintId: number) => Promise<void>
@@ -66,6 +66,8 @@ export interface ProjectDetailOutletContext {
       target_date?: string | null
       active_assignee_username?: string | null
       session_url?: string | null
+      source?: string
+      deployment_steps?: string
     }
   ) => Promise<WorkItem>
   handleUpdateIncident: (
@@ -533,7 +535,7 @@ export function ProjectDetailRoute() {
 
   const handleAddProgress = async (
     key: string,
-    entry: { summary: string; proof: string; status: string; agent_id?: string; agent_hostname?: string }
+    entry: { summary: string; git_proof: string; status: string; agent_id?: string; agent_hostname?: string }
   ) => {
     const res = await apiFetch(`/api/work-items/${key}/progress`, {
       method: 'POST',
@@ -563,7 +565,7 @@ export function ProjectDetailRoute() {
   const handleUpdateProgress = async (
     key: string,
     progressId: number,
-    entry: { summary?: string; proof?: string; status?: string; agent_id?: string; agent_hostname?: string }
+    entry: { summary?: string; git_proof?: string; status?: string; agent_id?: string; agent_hostname?: string }
   ) => {
     const res = await apiFetch(`/api/work-items/${key}/progress/${progressId}`, {
       method: 'PATCH',
@@ -753,6 +755,8 @@ export function ProjectDetailRoute() {
       target_date?: string | null
       active_assignee_username?: string | null
       session_url?: string | null
+      source?: string
+      deployment_steps?: string
     }
   ) => {
     const res = await apiFetch(`/api/work-items/${key}`, {

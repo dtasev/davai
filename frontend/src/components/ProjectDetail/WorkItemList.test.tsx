@@ -128,7 +128,7 @@ describe('WorkItemList - Sorting and Multi-Select Status Filter', () => {
     expect(screen.queryByTestId('work-item-DAV-3')).not.toBeInTheDocument()
   })
 
-  it('allows multi-select toggling of statuses in the dropdown menu', async () => {
+  it('lets the status and subtask filters work independently', async () => {
     const items: WorkItem[] = [
       {
         ...baseWorkItem,
@@ -145,6 +145,15 @@ describe('WorkItemList - Sorting and Multi-Select Status Filter', () => {
         title: 'Done Task',
         status: 'done',
         created: '2026-09-16T10:00:00Z'
+      },
+      {
+        ...baseWorkItem,
+        id: 3,
+        key: 'DAV-3',
+        parent_key: 'DAV-1',
+        title: 'Done Subtask',
+        status: 'done',
+        created: '2026-09-16T11:00:00Z'
       }
     ]
 
@@ -176,6 +185,14 @@ describe('WorkItemList - Sorting and Multi-Select Status Filter', () => {
     // Now Done task is visible too
     expect(screen.getByTestId('work-item-DAV-2')).toBeInTheDocument()
     expect(screen.getByTestId('work-item-DAV-1')).toBeInTheDocument()
+    expect(screen.queryByTestId('work-item-DAV-3')).not.toBeInTheDocument()
+
+    const showSubtasks = screen.getByRole('checkbox', { name: 'Show subtasks' })
+    expect(showSubtasks).not.toBeChecked()
+    fireEvent.click(showSubtasks)
+    expect(screen.getByTestId('work-item-DAV-3')).toBeInTheDocument()
+    fireEvent.click(showSubtasks)
+    expect(screen.queryByTestId('work-item-DAV-3')).not.toBeInTheDocument()
 
     // Uncheck Todo
     const todoOption = screen.getByTestId('status-option-todo')
@@ -513,5 +530,4 @@ describe('WorkItemList - Sorting and Multi-Select Status Filter', () => {
     })
   })
 })
-
 

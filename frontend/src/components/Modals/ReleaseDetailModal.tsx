@@ -1,9 +1,10 @@
 import { useState, useEffect, ChangeEvent } from 'react'
-import { Rocket, Calendar, Zap, ListTodo, ChevronRight, Trash2, AlertTriangle, Check } from 'lucide-react'
+import { Rocket, Calendar, Zap, ListTodo, ChevronRight, Trash2, AlertTriangle, Check, Copy } from 'lucide-react'
 import { Release, Sprint, WorkItem, DEFAULT_SPRINT_RELEASE_STATUSES, STANDARD_STATUSES } from '../../types'
 import { PriorityBadge, StatusBadge, formatStatus } from '../Common/Badge'
 import { Modal } from '../Common/Modal'
 import { TrackButton } from '../Common/TrackButton'
+import { ShowSubtasksCheckbox } from '../Common/ShowSubtasksCheckbox'
 
 function getStatusOrder(status: string | null | undefined): number {
   const s = (status || 'todo').toLowerCase().replace(/_/g, ' ').trim()
@@ -15,6 +16,27 @@ function getStatusOrder(status: string | null | undefined): number {
       : s
   const idx = STANDARD_STATUSES.indexOf(normalized as (typeof STANDARD_STATUSES)[number])
   return idx !== -1 ? idx : STANDARD_STATUSES.length
+}
+
+function formatReleaseDeploymentDraft(release: Release, workItems: WorkItem[]): string {
+  const sections = [`Release: ${release.name}`]
+  if (release.description?.trim()) {
+    sections.push(`Release notes:\n${release.description.trim()}`)
+  }
+
+  sections.push('Production deployment scope and steps:')
+  if (workItems.length === 0) sections.push('No work items in this release.')
+  for (const item of workItems) {
+    const status = formatStatus(item.status)
+    let steps = 'No production deployment steps recorded.'
+    if (status === 'Cancelled') {
+      steps = 'Cancelled. Exclude from deployment.'
+    } else if (item.deployment_steps?.trim()) {
+      steps = item.deployment_steps
+    }
+    sections.push(`${item.key} — ${item.title} (${status})\n${steps}`)
+  }
+  return sections.join('\n\n')
 }
 
 interface ReleaseDetailModalProps {
@@ -57,6 +79,8 @@ export function ReleaseDetailModal({
     release?.end_date ? release.end_date.slice(0, 10) : ''
   )
   const [isSaving, setIsSaving] = useState(false)
+  const [showSubtasks, setShowSubtasks] = useState(false)
+  const [copyFeedback, setCopyFeedback] = useState('')
 
   useEffect(() => {
     if (release) {
@@ -110,15 +134,29 @@ export function ReleaseDetailModal({
   }
 
   const linkedSprints = sprints.filter(s => s.release_id === release.id)
-  const releaseItems = workItems
-    .filter(item => item.release_id === release.id)
+  const linkedSprintIds = new Set(linkedSprints.map(sprint => sprint.id))
+  const allReleaseItems = workItems
+    .filter(item => item.release_id === release.id || (
+      item.release_id == null && item.sprint_id != null && linkedSprintIds.has(item.sprint_id)
+    ))
     .sort((a, b) => getStatusOrder(a.status) - getStatusOrder(b.status))
+  const shownReleaseItems = allReleaseItems.filter(item => showSubtasks || !item.parent_key)
+  const deploymentDraft = formatReleaseDeploymentDraft(release, allReleaseItems)
+
+  const copyDeploymentDraft = async () => {
+    try {
+      await navigator.clipboard.writeText(deploymentDraft)
+      setCopyFeedback('Deployment draft copied.')
+    } catch {
+      setCopyFeedback('Select the draft text to copy it.')
+    }
+  }
 
   return (
     <Modal
       isOpen={true}
       onClose={onClose}
-      maxWidth="max-w-xl md:max-w-3xl lg:max-w-4xl"
+      maxWidth="max-w-xl sm:max-w-4xl lg:max-w-6xl xl:max-w-7xl"
       closeOnOverlayClick={!isEditing}
       headerActions={
         <div className="flex items-center gap-1.5">
@@ -400,20 +438,23 @@ export function ReleaseDetailModal({
 
         {/* Included Work Items */}
         <div className="space-y-2 border-t border-zinc-800/80 pt-3">
-          <div className="flex items-center gap-1.5">
-            <ListTodo className="w-3.5 h-3.5 text-emerald-400" />
-            <h4 className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider">
-              Assigned Work Items ({releaseItems.length})
-            </h4>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <ListTodo className="w-3.5 h-3.5 text-emerald-400" />
+              <h4 className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider">
+                Work Items in This Release ({shownReleaseItems.length})
+              </h4>
+            </div>
+            <ShowSubtasksCheckbox checked={showSubtasks} onChange={setShowSubtasks} />
           </div>
 
-          {releaseItems.length === 0 ? (
+          {shownReleaseItems.length === 0 ? (
             <div className="text-center py-5 border border-dashed border-zinc-800 rounded-lg text-sm text-zinc-500">
-              No work items directly tagged with this release yet.
+              {allReleaseItems.length > 0 ? 'Only subtasks are in this release.' : 'No work items in this release yet.'}
             </div>
           ) : (
             <div className="space-y-1.5 max-h-52 md:max-h-72 overflow-y-auto pr-1">
-              {releaseItems.map(item => (
+              {shownReleaseItems.map(item => (
                 <div
                   key={item.key}
                   onClick={() => onSelectWorkItem(item)}
@@ -438,6 +479,33 @@ export function ReleaseDetailModal({
             </div>
           )}
         </div>
+
+        <section className="space-y-2 border-t border-zinc-800/80 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider">
+              Release deployment draft
+            </h4>
+            <button
+              type="button"
+              onClick={copyDeploymentDraft}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
+            >
+              <Copy aria-hidden="true" className="w-3.5 h-3.5" />
+              Copy deployment draft
+            </button>
+          </div>
+          <p className="text-xs text-zinc-400">
+            Review the steps and confirm the deployment order before you paste the draft into Jira.
+          </p>
+          <textarea
+            aria-label="Release deployment draft"
+            readOnly
+            value={deploymentDraft}
+            rows={8}
+            className="w-full rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200 resize-y"
+          />
+          <p role="status" className="text-xs text-zinc-400">{copyFeedback}</p>
+        </section>
       </div>
     </Modal>
   )

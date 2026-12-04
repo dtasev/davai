@@ -96,9 +96,9 @@ class ContextAdmin(admin.ModelAdmin):
 
 @admin.register(Progress)
 class ProgressAdmin(admin.ModelAdmin):
-    list_display = ("work_item", "created_by", "agent_id", "agent_hostname", "status", "proof", "created_at", "updated_at")
+    list_display = ("work_item", "created_by", "agent_id", "agent_hostname", "status", "git_proof", "created_at", "updated_at")
     list_filter = ("status", "created_at", "updated_at")
-    search_fields = ("work_item__key", "agent_id", "agent_hostname", "summary", "proof")
+    search_fields = ("work_item__key", "agent_id", "agent_hostname", "summary", "git_proof")
 
 
 @admin.register(WorkItemEmbedding)
@@ -127,4 +127,3 @@ class MonitoringLogAdmin(admin.ModelAdmin):
     list_display = ("key", "project", "status", "agent_id", "incident", "jira_url", "created_at")
     list_filter = ("status", "project")
     search_fields = ("key", "agent_id", "description", "jira_url", "incident__key")
-

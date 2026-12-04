@@ -22,7 +22,6 @@ INSTALLED_APPS = [
     # Third-party
     'corsheaders',
     'ninja',
-    'strawberry_django',
     'mozilla_django_oidc',
     # Local apps
     'tracker',
@@ -147,7 +146,9 @@ OIDC_ISSUER_URL = _env_nonempty(
     "https://davai.dtasev.co.uk/authelia"
 ).rstrip("/")
 
-OIDC_AUDIENCE = os.environ.get("OIDC_AUDIENCE", "davai")
+OIDC_CLIENT_ID = _env_nonempty("OIDC_CLIENT_ID", "davai")
+OIDC_AUDIENCE = _env_nonempty("OIDC_AUDIENCE", OIDC_CLIENT_ID)
+OIDC_ALLOW_OPAQUE_TOKENS = _env_nonempty("OIDC_ALLOW_OPAQUE_TOKENS", "1") == "1"
 OIDC_JWKS_URL = _env_nonempty("OIDC_JWKS_URL", f"{OIDC_ISSUER_URL}/jwks.json")
 OIDC_USERINFO_URL = _env_nonempty("OIDC_USERINFO_URL", f"{OIDC_ISSUER_URL}/api/oidc/userinfo")
 OIDC_FORWARDED_HOST = os.environ.get("OIDC_FORWARDED_HOST", "davai-dev.ecmwf.int")
@@ -163,20 +164,19 @@ SESSION_COOKIE_AGE = 86400 * 7  # 7 days
 CSRF_COOKIE_SECURE = not DEBUG
 
 # OIDC Client settings for Backend-driven flow (mozilla-django-oidc & custom views)
-OIDC_CLIENT_ID = os.environ.get("OIDC_CLIENT_ID", "davai")
 # The client secret lives in Vault (field DAVAI_OIDC_SECRET of
 # user_applications_and_services_team/cems_web) and reaches the app as the
 # environment variable DAVAI_OIDC_SECRET. The fallback only fits the local
 # Authelia dev client.
-OIDC_CLIENT_SECRET = os.environ.get(
-    "DAVAI_OIDC_SECRET", "davai_oidc_client_secret_dev_key_40_chars_min"
+OIDC_CLIENT_SECRET = (
+    os.environ.get("DAVAI_OIDC_SECRET") or "davai_oidc_client_secret_dev_key_40_chars_min"
 )
 OIDC_TOKEN_URL = _env_nonempty("OIDC_TOKEN_URL", f"{OIDC_ISSUER_URL}/api/oidc/token")
 OIDC_AUTHORIZATION_URL = _env_nonempty(
     "OIDC_AUTHORIZATION_URL", f"{OIDC_ISSUER_URL}/api/oidc/authorization"
 )
 OIDC_REDIRECT_URI = os.environ.get("OIDC_REDIRECT_URI", "")
-OIDC_SCOPES = os.environ.get("OIDC_SCOPES", "openid email")
+OIDC_SCOPES = _env_nonempty("OIDC_SCOPES", "openid email")
 
 # mozilla-django-oidc settings
 OIDC_RP_CLIENT_ID = OIDC_CLIENT_ID

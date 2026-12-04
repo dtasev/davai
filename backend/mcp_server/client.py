@@ -98,7 +98,8 @@ class DavaiClient:
         release_id: Optional[int] = None,
         start_date: Optional[str] = None,
         target_date: Optional[str] = None,
-        context: Optional[str] = None
+        context: Optional[str] = None,
+        deployment_steps: str = "",
     ) -> Dict[str, Any]:
         """Create a new work item."""
         payload: Dict[str, Any] = {
@@ -108,6 +109,7 @@ class DavaiClient:
             "project_key": project_key,
             "source": source,
             "session_url": session_url,
+            "deployment_steps": deployment_steps,
         }
         if status:
             payload["status"] = status
@@ -140,7 +142,9 @@ class DavaiClient:
         sprint_id: Optional[int] = None,
         release_id: Optional[int] = None,
         start_date: Any = _UNSET,
-        target_date: Any = _UNSET
+        target_date: Any = _UNSET,
+        source: Optional[str] = None,
+        deployment_steps: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Update fields of an existing work item."""
         payload: Dict[str, Any] = {}
@@ -158,6 +162,10 @@ class DavaiClient:
             payload["parent_key"] = parent_key
         if session_url is not None:
             payload["session_url"] = session_url
+        if source is not None:
+            payload["source"] = source
+        if deployment_steps is not None:
+            payload["deployment_steps"] = deployment_steps
         if sprint_id is not None:
             payload["sprint_id"] = sprint_id
         if release_id is not None:
@@ -191,16 +199,16 @@ class DavaiClient:
         key: str,
         summary: str,
         agent_id: str,
-        proof: str = "",
+        git_proof: str = "",
         status: str = "in progress",
         agent_hostname: str = "",
     ) -> Dict[str, Any]:
-        """Log a progress step with required agent_id (<agent>/<model>/<session-id>) and optional agent_hostname (hostname of the machine on which the agent is running so the user can find the session again), git sha, feature branch, or artifact proof."""
+        """Log a progress step with an optional GitHub commit or pull request URL."""
         payload = {
             "summary": summary,
             "agent_id": agent_id,
             "agent_hostname": agent_hostname,
-            "proof": proof,
+            "git_proof": git_proof,
             "status": status,
         }
         return self._request("POST", f"/work-items/{key}/progress", data=payload)
@@ -211,11 +219,11 @@ class DavaiClient:
         progress_id: int,
         summary: Optional[str] = None,
         agent_id: Optional[str] = None,
-        proof: Optional[str] = None,
+        git_proof: Optional[str] = None,
         status: Optional[str] = None,
         agent_hostname: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Update an existing progress entry (e.g. to fix a typo or update proof/status)."""
+        """Update an existing progress entry."""
         payload: Dict[str, Any] = {}
         if summary is not None:
             payload["summary"] = summary
@@ -223,8 +231,8 @@ class DavaiClient:
             payload["agent_id"] = agent_id
         if agent_hostname is not None:
             payload["agent_hostname"] = agent_hostname
-        if proof is not None:
-            payload["proof"] = proof
+        if git_proof is not None:
+            payload["git_proof"] = git_proof
         if status is not None:
             payload["status"] = status
         return self._request("PATCH", f"/work-items/{key}/progress/{progress_id}", data=payload)
@@ -612,6 +620,7 @@ class DavaiClient:
         session_url: Optional[str] = None,
         start_date: Any = _UNSET,
         target_date: Any = _UNSET,
+        source: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Update fields of an existing user support ticket (<PROJECT>-SUP-<ID>)."""
         payload: Dict[str, Any] = {}
@@ -629,6 +638,8 @@ class DavaiClient:
             payload["parent_key"] = parent_key
         if session_url is not None:
             payload["session_url"] = session_url
+        if source is not None:
+            payload["source"] = source
         if start_date is not _UNSET:
             if start_date in (None, "", "null", "none", "clear"):
                 payload["start_date"] = None
@@ -640,5 +651,3 @@ class DavaiClient:
             else:
                 payload["target_date"] = target_date
         return self._request("PATCH", f"/user-support/{key}", data=payload)
-
-

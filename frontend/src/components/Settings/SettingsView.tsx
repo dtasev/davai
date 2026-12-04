@@ -156,7 +156,7 @@ export function SettingsView({
               <span>Active API Keys</span>
             </h2>
             <p className="text-sm text-zinc-400 mt-0.5">
-              Tokens authorized to access Davai REST, GraphQL, and MCP endpoints.
+              Tokens for the Davai REST and MCP endpoints.
             </p>
           </div>
 
@@ -277,13 +277,13 @@ export function SettingsView({
           </pre>
         </div>
 
-        {/* GraphQL Curl Snippet */}
+        {/* REST Curl Snippet */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-sm text-zinc-400">
-            <span className="min-w-0">GraphQL Query via Curl</span>
+            <span className="min-w-0">List work items with curl</span>
             <button
               onClick={() => {
-                const cmd = `curl -X POST http://127.0.0.1:6477/graphql/ -H "Content-Type: application/json" -H "X-API-Key: YOUR_API_KEY" -d '{"query": "query { workItems { key title status } }"}'`
+                const cmd = `curl -H "X-API-Key: YOUR_API_KEY" http://127.0.0.1:6477/api/work-items`
                 copyToClipboard(cmd, 'curl')
               }}
               className="flex items-center gap-1 hover:text-white transition text-sm shrink-0"
@@ -293,10 +293,7 @@ export function SettingsView({
             </button>
           </div>
           <pre className="p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 text-[11px] font-mono text-zinc-300 overflow-x-auto">
-{`curl -X POST http://127.0.0.1:6477/graphql/ \\
-  -H "Content-Type: application/json" \\
-  -H "X-API-Key: YOUR_API_KEY" \\
-  -d '{"query": "query { workItems { key title status } }"}'`}
+{`curl -H "X-API-Key: YOUR_API_KEY" http://127.0.0.1:6477/api/work-items`}
           </pre>
         </div>
       </div>

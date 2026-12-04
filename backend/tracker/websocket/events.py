@@ -95,6 +95,7 @@ def emit_work_item_saved(item, created: bool):
             "active_assignee": assignee_name,
             "sprint_id": item.sprint_id,
             "release_id": item.release_id,
+            "deployment_steps": item.deployment_steps,
             "start_date": _format_date(item.start_date),
             "target_date": _format_date(item.target_date),
             "created": _format_date(item.created),
@@ -108,6 +109,7 @@ def emit_work_item_saved(item, created: bool):
             "origin_client_id": origin_client_id,
         }
     else:
+        # The `changes` payload contains the current values of these fields.
         changes = {
             "title": item.title,
             "status": item.status,
@@ -115,6 +117,7 @@ def emit_work_item_saved(item, created: bool):
             "active_assignee": assignee_name,
             "sprint_id": item.sprint_id,
             "release_id": item.release_id,
+            "deployment_steps": item.deployment_steps,
             "start_date": _format_date(item.start_date),
             "target_date": _format_date(item.target_date),
             "updated": _format_date(item.updated),
@@ -157,7 +160,7 @@ def emit_progress_saved(progress, created: bool):
         "id": progress.id,
         "work_item_key": item.key,
         "summary": progress.summary,
-        "proof": progress.proof,
+        "git_proof": progress.git_proof,
         "status": progress.status,
         "agent_id": progress.agent_id,
         "agent_hostname": progress.agent_hostname,

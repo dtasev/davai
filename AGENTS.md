@@ -49,7 +49,7 @@ docker compose exec backend python manage.py shell
 
 ## Environment & Services
 
-- `backend`: Django Ninja REST & GraphQL API, MCP server
+- `backend`: Django Ninja REST API and MCP server
 - `frontend`: Vite React SPA
 - `authelia`: Authentication portal & OIDC IdP (`http://authelia:9091`)
 - `postgres`: PostgreSQL database

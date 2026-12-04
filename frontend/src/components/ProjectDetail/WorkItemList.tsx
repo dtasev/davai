@@ -21,6 +21,7 @@ import {
 } from '../../types'
 import { PriorityBadge, StatusBadge, formatStatus } from '../Common/Badge'
 import { StatusFilterDropdown } from '../Common/StatusFilterDropdown'
+import { ShowSubtasksCheckbox } from '../Common/ShowSubtasksCheckbox'
 import { Modal } from '../Common/Modal'
 import { TrackButton } from '../Common/TrackButton'
 import { apiFetch } from '../../utils/apiFetch'
@@ -133,6 +134,7 @@ export function WorkItemList({
   const [searchMode, setSearchMode] = useState<'hybrid' | 'keyword'>('hybrid')
   const [searchResults, setSearchResults] = useState<SearchItemResult[] | null>(null)
   const [isSearching, setIsSearching] = useState(false)
+  const [showSubtasks, setShowSubtasks] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
 
   // The create modal can also be opened from the outside (`isCreateOpen`, e.g. the
@@ -316,6 +318,11 @@ export function WorkItemList({
     return map
   }, [searchResults])
 
+  const workItemsForCounts = useMemo(
+    () => showSubtasks ? workItems : workItems.filter(item => !item.parent_key),
+    [workItems, showSubtasks]
+  )
+
   const filteredItems = useMemo(() => {
     const isUsingBackendSearch = searchResults !== null
 
@@ -325,6 +332,8 @@ export function WorkItemList({
       : workItems
 
     const filtered = candidateItems.filter(item => {
+      if (!showSubtasks && item.parent_key) return false
+
       if (!isUsingBackendSearch && search.trim()) {
         const q = search.toLowerCase()
         const matchesSearch =
@@ -371,7 +380,7 @@ export function WorkItemList({
       if (idB !== idA) return idB - idA
       return String(b.key).localeCompare(String(a.key), undefined, { numeric: true })
     })
-  }, [workItems, searchResults, search, selectedStatuses, isMyIssuesOnly, currentUsername])
+  }, [workItems, searchResults, search, selectedStatuses, isMyIssuesOnly, currentUsername, showSubtasks])
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -413,7 +422,7 @@ export function WorkItemList({
             <h3 className="font-bold text-sm text-zinc-100 flex items-center gap-1.5">
               <span>Work Items</span>
               <span className="text-sm font-mono text-zinc-500 font-normal">
-                ({workItems.length})
+                ({workItemsForCounts.length})
               </span>
             </h3>
             <p className="text-[11px] text-zinc-400">
@@ -479,7 +488,7 @@ export function WorkItemList({
             selectedStatuses={selectedStatuses}
             onChangeSelectedStatuses={setSelectedStatuses}
             getCountForStatus={normSt =>
-              workItems.filter(item => {
+              workItemsForCounts.filter(item => {
                 const itemStatus = (item.status || 'todo').toLowerCase()
                 if (itemStatus === normSt) return true
                 if (
@@ -496,6 +505,8 @@ export function WorkItemList({
             hideExcludedTitle="Hide Done statuses"
             excludedButtonSummary="Statuses (Done hidden)"
           />
+
+          <ShowSubtasksCheckbox checked={showSubtasks} onChange={setShowSubtasks} />
 
           <button
             onClick={() => setIsModalOpen(true)}

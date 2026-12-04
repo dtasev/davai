@@ -108,7 +108,7 @@ class TestDomainModels:
         assert str(ctx) == f"Context for {item.key}"
         assert "Strictly ORM" in item.context.summary
 
-    def test_progress_with_proof_and_status(self, test_project, test_user):
+    def test_progress_with_git_proof_and_status(self, test_project, test_user):
         item = WorkItem.objects.create(
             project=test_project,
             key="DAV-70",
@@ -119,7 +119,7 @@ class TestDomainModels:
             work_item=item,
             created_by=test_user,
             summary="Drafted data models",
-            proof="git:feature-models-branch",
+            git_proof="git:feature-models-branch",
             status="in progress"
         )
         assert item.status == "in progress"
@@ -128,7 +128,7 @@ class TestDomainModels:
             work_item=item,
             created_by=test_user,
             summary="Encountered blocker on migrations",
-            proof="https://github.com/org/repo/issues/9",
+            git_proof="https://github.com/org/repo/pull/9",
             status="blocked"
         )
 
@@ -137,7 +137,7 @@ class TestDomainModels:
         assert entries[0] == p1
         assert entries[1] == p2
         assert entries[0].created_by == test_user
-        assert entries[0].proof == "git:feature-models-branch"
+        assert entries[0].git_proof == "git:feature-models-branch"
         assert entries[1].status == "blocked"
         assert item.status == "blocked"
         assert str(p1).startswith(f"Progress for {item.key}")
@@ -195,4 +195,3 @@ class TestDomainModels:
         assert sup2.key == "SUPP-SUP-2"
         proj.refresh_from_db()
         assert proj.last_user_support_number == 2
-

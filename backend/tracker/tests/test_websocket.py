@@ -244,7 +244,7 @@ class TestWebSocketDirect:
         prog = await sync_to_async(Progress.objects.create)(
             work_item=item,
             summary="Progress test",
-            proof="sha1",
+            git_proof="https://github.com/org/repo/pull/42",
             status="in progress",
             agent_id="test-agent",
             created_by=self.user
@@ -340,7 +340,7 @@ class TestWebSocketDirect:
             await sync_to_async(Progress.objects.create)(
                 work_item=item,
                 summary="Finished the work",
-                proof="sha1",
+                git_proof="https://github.com/org/repo/pull/42",
                 status="done",
                 created_by=self.user,
             )

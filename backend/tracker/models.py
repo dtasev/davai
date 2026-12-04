@@ -276,6 +276,11 @@ class WorkItem(models.Model):
     assigned = models.ManyToManyField(User, blank=True, related_name="assigned_work_items")
     watching = models.ManyToManyField(User, blank=True, related_name="watching_work_items")
     source = models.TextField(blank=True, help_text="Link or description of the source of this work item")
+    deployment_steps = models.TextField(
+        blank=True,
+        default="",
+        help_text="Steps to deploy this work item to production.",
+    )
     session_url = models.CharField(
         max_length=1000,
         blank=True,
@@ -346,10 +351,10 @@ class Progress(models.Model):
         help_text="Optional hostname of the machine on which the agent is running so the user can find the session again"
     )
     summary = models.TextField(help_text="Progress log, completed step, decision, or blocker note")
-    proof = models.CharField(
+    git_proof = models.CharField(
         max_length=500,
         blank=True,
-        help_text="If the work is version controlled, this should be a feature branch or a git sha; if not, then a link to the destination or artifact."
+        help_text="Full GitHub URL for the commit SHA or pull request."
     )
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default="in progress")
     created_at = models.DateTimeField(default=timezone.now)
@@ -749,6 +754,4 @@ def handle_tracked_item_deleted(sender, instance, **kwargs):
     except Exception as e:
         import logging
         logging.getLogger(__name__).warning("Failed to emit websocket event for deleted tracked item %s: %s", instance.id, e)
-
-
 

@@ -454,10 +454,9 @@ class JWTAuth(HttpBearer):
             if username:
                 return get_or_create_remote_user(username, email=email, name=name, groups=groups_str)
 
-        # 2. Fallback to OIDC userinfo verification (for opaque tokens or if JWKS fetch missed key)
-        user = verify_oidc_userinfo(token, request)
-        if user:
-            return user
+        # UserInfo does not confirm the audience of a bearer token.
+        if settings.OIDC_ALLOW_OPAQUE_TOKENS:
+            return verify_oidc_userinfo(token, request)
 
         return None
 
@@ -471,5 +470,4 @@ api_key_auth = [
     JWTAuth(),
     AutheliaSessionAuth()
 ]
-
 

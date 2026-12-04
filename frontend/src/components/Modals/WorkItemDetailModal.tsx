@@ -21,6 +21,7 @@ import {
   Bot,
   Server,
   ExternalLink,
+  Link2,
   Terminal,
   PanelRightClose
 } from 'lucide-react'
@@ -32,19 +33,32 @@ import { apiFetch } from '../../utils/apiFetch'
 
 const PROGRESS_LIST_HEIGHT_KEY = 'davai_progress_list_height'
 const DEFAULT_PROGRESS_HEIGHT = 320
+const GIT_PROOF_HELP = 'Enter the full GitHub URL for the commit SHA or pull request.'
 
-function getSafeSessionUrl(rawUrl?: string | null): string | null {
-  const trimmed = (rawUrl || '').trim()
-  if (!trimmed) return null
+function parseHttpUrl(value?: string | null): URL | null {
+  if (!value?.trim()) return null
   try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return parsed.href
-    }
+    const url = new URL(value)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
   } catch {
-    // Ignore malformed URLs
+    return null
   }
-  return null
+}
+
+function parseGitProof(value: string) {
+  const url = parseHttpUrl(value)
+  if (!url) return null
+
+  const [, owner, repo, kind, reference] = url.pathname.split('/')
+  if (url.hostname === 'github.com' && owner && repo && reference) {
+    if (kind === 'commit' && /^[a-f0-9]{7,64}$/i.test(reference)) {
+      return { href: url.href, label: `${owner}/${repo} · Commit ${reference.slice(0, 7)}` }
+    }
+    if (kind === 'pull' && /^\d+$/.test(reference)) {
+      return { href: url.href, label: `${owner}/${repo} · PR #${reference}` }
+    }
+  }
+  return { href: url.href, label: url.host }
 }
 
 function formatDateTime(dateStr: string | null | undefined): string {
@@ -76,12 +90,12 @@ interface WorkItemDetailModalProps {
   onUpdateContext?: (key: string, contextText: string) => Promise<void>
   onAddProgress?: (
     key: string,
-    entry: { summary: string; proof: string; status: string; agent_id?: string; agent_hostname?: string }
+    entry: { summary: string; git_proof: string; status: string; agent_id?: string; agent_hostname?: string }
   ) => Promise<void>
   onUpdateProgress?: (
     key: string,
     progressId: number,
-    entry: { summary?: string; proof?: string; status?: string; agent_id?: string; agent_hostname?: string }
+    entry: { summary?: string; git_proof?: string; status?: string; agent_id?: string; agent_hostname?: string }
   ) => Promise<any>
   onDeleteProgress?: (key: string, progressId: number) => Promise<void>
   onDelete?: () => Promise<void>
@@ -95,6 +109,8 @@ interface WorkItemDetailModalProps {
     target_date?: string | null
     active_assignee_username?: string | null
     session_url?: string | null
+    source?: string
+    deployment_steps?: string
   }) => Promise<void>
 }
 
@@ -141,6 +157,7 @@ export function WorkItemDetailModal({
   const [isEditingDetails, setIsEditingDetails] = useState(false)
   const [editTitle, setEditTitle] = useState(item?.title || '')
   const [editDescription, setEditDescription] = useState(item?.description || '')
+  const [editDeploymentSteps, setEditDeploymentSteps] = useState(item?.deployment_steps || '')
   const [editPriority, setEditPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH'>(
     (item?.priority as 'LOW' | 'MEDIUM' | 'HIGH') || 'MEDIUM'
   )
@@ -154,6 +171,7 @@ export function WorkItemDetailModal({
   )
   const [editAssignee, setEditAssignee] = useState<string>(item?.active_assignee || '')
   const [editSessionUrl, setEditSessionUrl] = useState<string>(item?.session_url || '')
+  const [editSource, setEditSource] = useState(item?.source || '')
   const [isSessionOpen, setIsSessionOpen] = useState(false)
   const [isSavingDetails, setIsSavingDetails] = useState(false)
 
@@ -185,7 +203,7 @@ export function WorkItemDetailModal({
 
   // Add progress state
   const [progressText, setProgressText] = useState('')
-  const [progressProof, setProgressProof] = useState('')
+  const [progressGitProof, setProgressGitProof] = useState('')
   const [progressAgentId, setProgressAgentId] = useState('')
   const [progressAgentHostname, setProgressAgentHostname] = useState('')
   const [progressStatus, setProgressStatus] = useState('in progress')
@@ -194,7 +212,7 @@ export function WorkItemDetailModal({
   // Edit / Delete progress state
   const [editingProgressId, setEditingProgressId] = useState<number | null>(null)
   const [editProgressSummary, setEditProgressSummary] = useState('')
-  const [editProgressProof, setEditProgressProof] = useState('')
+  const [editProgressGitProof, setEditProgressGitProof] = useState('')
   const [editProgressAgentId, setEditProgressAgentId] = useState('')
   const [editProgressAgentHostname, setEditProgressAgentHostname] = useState('')
   const [editProgressStatus, setEditProgressStatus] = useState('in progress')
@@ -212,7 +230,7 @@ export function WorkItemDetailModal({
           return parsed
         }
       }
-    } catch {}
+    } catch { }
     return DEFAULT_PROGRESS_HEIGHT
   })
   const progressListRef = useRef<HTMLDivElement>(null)
@@ -231,7 +249,7 @@ export function WorkItemDetailModal({
           if (newHeight >= 120 && newHeight <= 1200) {
             try {
               localStorage.setItem(PROGRESS_LIST_HEIGHT_KEY, String(newHeight))
-            } catch {}
+            } catch { }
             setProgressListHeight(newHeight)
           }
         }, 100)
@@ -258,10 +276,10 @@ export function WorkItemDetailModal({
     })
   }, [item?.progress])
 
-  const startEditProgress = (p: { id: number; summary: string; proof?: string; agent_id?: string; agent_hostname?: string; status: string }) => {
+  const startEditProgress = (p: { id: number; summary: string; git_proof?: string; agent_id?: string; agent_hostname?: string; status: string }) => {
     setEditingProgressId(p.id)
     setEditProgressSummary(p.summary)
-    setEditProgressProof(p.proof || '')
+    setEditProgressGitProof(p.git_proof || '')
     setEditProgressAgentId(p.agent_id || '')
     setEditProgressAgentHostname(p.agent_hostname || '')
     setEditProgressStatus(p.status || 'in progress')
@@ -277,7 +295,7 @@ export function WorkItemDetailModal({
     try {
       await onUpdateProgress(item.key, progressId, {
         summary: editProgressSummary.trim(),
-        proof: editProgressProof.trim(),
+        git_proof: editProgressGitProof.trim(),
         agent_id: editProgressAgentId.trim(),
         agent_hostname: editProgressAgentHostname.trim(),
         status: editProgressStatus
@@ -335,7 +353,7 @@ export function WorkItemDetailModal({
     ].join('\n\n')
 
     if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(textToCopy).catch(() => {})
+      navigator.clipboard.writeText(textToCopy).catch(() => { })
     }
     setHasCopied(true)
     setTimeout(() => setHasCopied(false), 2000)
@@ -349,6 +367,7 @@ export function WorkItemDetailModal({
       setProgressStatus('in progress')
       setEditTitle(item.title)
       setEditDescription(item.description || '')
+      setEditDeploymentSteps(item.deployment_steps || '')
       setEditPriority((item.priority as 'LOW' | 'MEDIUM' | 'HIGH') || 'MEDIUM')
       setEditSprintId(item.sprint_id ?? null)
       setEditReleaseId(item.release_id ?? null)
@@ -356,6 +375,7 @@ export function WorkItemDetailModal({
       setEditTargetDate(item.target_date ? item.target_date.slice(0, 10) : '')
       setEditAssignee(item.active_assignee || '')
       setEditSessionUrl(item.session_url || '')
+      setEditSource(item.source || '')
     }
   }, [
     item?.key,
@@ -363,13 +383,15 @@ export function WorkItemDetailModal({
     item?.status,
     item?.title,
     item?.description,
+    item?.deployment_steps,
     item?.priority,
     item?.sprint_id,
     item?.release_id,
     item?.start_date,
     item?.target_date,
     item?.active_assignee,
-    item?.session_url
+    item?.session_url,
+    item?.source
   ])
 
   useEffect(() => {
@@ -379,7 +401,8 @@ export function WorkItemDetailModal({
   if (!item) return null
 
   const isSupport = Boolean(item.is_support || /^[^-]+-SUP-\d+$/i.test(item.key))
-  const safeSessionUrl = getSafeSessionUrl(item.session_url)
+  const safeSessionUrl = parseHttpUrl(item.session_url)?.href
+  const sourceUrl = parseHttpUrl(item.source)?.href
   const sessionPaneVisible = Boolean(isSessionOpen && safeSessionUrl)
 
   const handleSaveDetails = async () => {
@@ -394,12 +417,14 @@ export function WorkItemDetailModal({
           ? {}
           : {
               sprint_id: editSprintId === null ? 0 : editSprintId,
-              release_id: editReleaseId === null ? 0 : editReleaseId
+              release_id: editReleaseId === null ? 0 : editReleaseId,
+              ...(editDeploymentSteps !== (item.deployment_steps || '') ? { deployment_steps: editDeploymentSteps } : {})
             }),
         start_date: editStartDate ? editStartDate : null,
         target_date: editTargetDate ? editTargetDate : null,
         active_assignee_username: editAssignee,
-        session_url: editSessionUrl.trim()
+        session_url: editSessionUrl.trim(),
+        ...(editSource !== (item.source || '') ? { source: editSource.trim() } : {})
       })
       setIsEditingDetails(false)
     } finally {
@@ -411,6 +436,7 @@ export function WorkItemDetailModal({
     if (item) {
       setEditTitle(item.title)
       setEditDescription(item.description || '')
+      setEditDeploymentSteps(item.deployment_steps || '')
       setEditPriority((item.priority as 'LOW' | 'MEDIUM' | 'HIGH') || 'MEDIUM')
       setEditSprintId(item.sprint_id ?? null)
       setEditReleaseId(item.release_id ?? null)
@@ -418,6 +444,7 @@ export function WorkItemDetailModal({
       setEditTargetDate(item.target_date ? item.target_date.slice(0, 10) : '')
       setEditAssignee(item.active_assignee || '')
       setEditSessionUrl(item.session_url || '')
+      setEditSource(item.source || '')
     }
     setIsEditingDetails(false)
   }
@@ -503,13 +530,13 @@ export function WorkItemDetailModal({
     try {
       await onAddProgress(item.key, {
         summary: progressText.trim(),
-        proof: progressProof.trim(),
+        git_proof: progressGitProof.trim(),
         agent_id: progressAgentId.trim(),
         agent_hostname: progressAgentHostname.trim(),
         status: progressStatus
       })
       setProgressText('')
-      setProgressProof('')
+      setProgressGitProof('')
       setProgressAgentId('')
       setProgressAgentHostname('')
     } finally {
@@ -523,7 +550,7 @@ export function WorkItemDetailModal({
     try {
       await onAddProgress(item.key, {
         summary: 'Done',
-        proof: '',
+        git_proof: '',
         status: 'done'
       })
       setShowDoneConfirm(false)
@@ -582,11 +609,10 @@ export function WorkItemDetailModal({
               title={item.status?.toLowerCase() === 'done' ? 'Work item is Done' : 'Mark work item as Done'}
               aria-label={item.status?.toLowerCase() === 'done' ? 'Work item is Done' : 'Mark work item as Done'}
               data-testid="mark-done-button"
-              className={`p-1.5 rounded-lg transition ${
-                item.status?.toLowerCase() === 'done'
-                  ? 'text-emerald-400 cursor-default'
-                  : 'text-zinc-500 hover:text-emerald-400 hover:bg-zinc-800 cursor-pointer'
-              }`}
+              className={`p-1.5 rounded-lg transition ${item.status?.toLowerCase() === 'done'
+                ? 'text-emerald-400 cursor-default'
+                : 'text-zinc-500 hover:text-emerald-400 hover:bg-zinc-800 cursor-pointer'
+                }`}
             >
               <Check className="w-4 h-4" />
             </button>
@@ -677,9 +703,8 @@ export function WorkItemDetailModal({
                 onClick={() => onUpdateDetails && setIsEditingDetails(true)}
                 title={onUpdateDetails ? 'Click to edit title' : undefined}
                 data-testid="work-item-title"
-                className={`font-bold text-sm sm:text-base text-zinc-100 truncate ${
-                  onUpdateDetails ? 'cursor-pointer hover:text-indigo-400 transition' : ''
-                }`}
+                className={`font-bold text-sm sm:text-base text-zinc-100 truncate ${onUpdateDetails ? 'cursor-pointer hover:text-indigo-400 transition' : ''
+                  }`}
               >
                 {item.title}
               </h3>
@@ -788,13 +813,12 @@ export function WorkItemDetailModal({
                   onChange={handlePriorityChange}
                   data-testid={isEditingDetails ? 'edit-work-item-priority-select' : 'work-item-priority-select'}
                   aria-label="Work Item Priority"
-                  className={`px-2 py-0.5 rounded text-[10px] font-semibold border uppercase tracking-wider focus:outline-none cursor-pointer transition ${
-                    (isEditingDetails ? editPriority : item.priority) === 'HIGH'
-                      ? 'text-rose-400 bg-rose-950/40 border-rose-800/40'
-                      : (isEditingDetails ? editPriority : item.priority) === 'MEDIUM'
+                  className={`px-2 py-0.5 rounded text-[10px] font-semibold border uppercase tracking-wider focus:outline-none cursor-pointer transition ${(isEditingDetails ? editPriority : item.priority) === 'HIGH'
+                    ? 'text-rose-400 bg-rose-950/40 border-rose-800/40'
+                    : (isEditingDetails ? editPriority : item.priority) === 'MEDIUM'
                       ? 'text-amber-400 bg-amber-950/40 border-amber-800/40'
                       : 'text-zinc-400 bg-zinc-800/40 border-zinc-800'
-                  } ${isEditingDetails ? 'ring-1 ring-indigo-500 border-indigo-500' : ''}`}
+                    } ${isEditingDetails ? 'ring-1 ring-indigo-500 border-indigo-500' : ''}`}
                 >
                   <option value="LOW" className="bg-zinc-900 text-zinc-300">LOW</option>
                   <option value="MEDIUM" className="bg-zinc-900 text-amber-400">MEDIUM</option>
@@ -820,11 +844,10 @@ export function WorkItemDetailModal({
                   onMouseDown={handleLoadUsers}
                   data-testid={isEditingDetails ? 'edit-work-item-assignee-select' : 'work-item-assignee-select'}
                   aria-label="Work Item Assignee"
-                  className={`px-2 py-0.5 rounded text-sm border focus:outline-none cursor-pointer transition ${
-                    (isEditingDetails ? editAssignee : item.active_assignee)
-                      ? 'text-indigo-300 bg-indigo-950/30 border-indigo-800/40'
-                      : 'text-zinc-400 bg-zinc-900 border-zinc-800'
-                  } ${isEditingDetails ? 'ring-1 ring-indigo-500 border-indigo-500' : ''}`}
+                  className={`px-2 py-0.5 rounded text-sm border focus:outline-none cursor-pointer transition ${(isEditingDetails ? editAssignee : item.active_assignee)
+                    ? 'text-indigo-300 bg-indigo-950/30 border-indigo-800/40'
+                    : 'text-zinc-400 bg-zinc-900 border-zinc-800'
+                    } ${isEditingDetails ? 'ring-1 ring-indigo-500 border-indigo-500' : ''}`}
                 >
                   <option value="" className="bg-zinc-900 text-zinc-400">
                     Unassigned
@@ -882,11 +905,10 @@ export function WorkItemDetailModal({
                     onChange={handleSprintChange}
                     data-testid={isEditingDetails ? 'edit-work-item-sprint-select' : 'work-item-sprint-select'}
                     aria-label="Work Item Sprint"
-                    className={`px-2 py-0.5 rounded text-sm border focus:outline-none cursor-pointer transition ${
-                      (isEditingDetails ? editSprintId : item.sprint_id)
-                        ? 'text-amber-300 bg-amber-950/30 border-amber-800/40'
-                        : 'text-zinc-400 bg-zinc-900 border-zinc-800'
-                    } ${isEditingDetails ? 'ring-1 ring-indigo-500 border-indigo-500' : ''}`}
+                    className={`px-2 py-0.5 rounded text-sm border focus:outline-none cursor-pointer transition ${(isEditingDetails ? editSprintId : item.sprint_id)
+                      ? 'text-amber-300 bg-amber-950/30 border-amber-800/40'
+                      : 'text-zinc-400 bg-zinc-900 border-zinc-800'
+                      } ${isEditingDetails ? 'ring-1 ring-indigo-500 border-indigo-500' : ''}`}
                   >
                     <option value="" className="bg-zinc-900 text-zinc-400">No Sprint</option>
                     {sprints
@@ -921,11 +943,10 @@ export function WorkItemDetailModal({
                     onChange={handleReleaseChange}
                     data-testid={isEditingDetails ? 'edit-work-item-release-select' : 'work-item-release-select'}
                     aria-label="Work Item Release"
-                    className={`px-2 py-0.5 rounded text-sm border focus:outline-none cursor-pointer transition ${
-                      (isEditingDetails ? editReleaseId : item.release_id)
-                        ? 'text-indigo-300 bg-indigo-950/30 border-indigo-800/40'
-                        : 'text-zinc-400 bg-zinc-900 border-zinc-800'
-                    } ${isEditingDetails ? 'ring-1 ring-indigo-500 border-indigo-500' : ''}`}
+                    className={`px-2 py-0.5 rounded text-sm border focus:outline-none cursor-pointer transition ${(isEditingDetails ? editReleaseId : item.release_id)
+                      ? 'text-indigo-300 bg-indigo-950/30 border-indigo-800/40'
+                      : 'text-zinc-400 bg-zinc-900 border-zinc-800'
+                      } ${isEditingDetails ? 'ring-1 ring-indigo-500 border-indigo-500' : ''}`}
                   >
                     <option value="" className="bg-zinc-900 text-zinc-400">No Release</option>
                     {releases
@@ -960,11 +981,10 @@ export function WorkItemDetailModal({
                   onChange={handleStartDateChange}
                   data-testid={isEditingDetails ? 'edit-work-item-start-date-input' : 'work-item-start-date-input'}
                   aria-label="Work Item Start Date"
-                  className={`px-2 py-0.5 rounded text-sm border focus:outline-none cursor-pointer transition ${
-                    (isEditingDetails ? editStartDate : item.start_date)
-                      ? 'text-zinc-200 bg-zinc-900 border-zinc-700'
-                      : 'text-zinc-500 bg-zinc-900 border-zinc-800'
-                  } ${isEditingDetails ? 'ring-1 ring-indigo-500 border-indigo-500' : ''}`}
+                  className={`px-2 py-0.5 rounded text-sm border focus:outline-none cursor-pointer transition ${(isEditingDetails ? editStartDate : item.start_date)
+                    ? 'text-zinc-200 bg-zinc-900 border-zinc-700'
+                    : 'text-zinc-500 bg-zinc-900 border-zinc-800'
+                    } ${isEditingDetails ? 'ring-1 ring-indigo-500 border-indigo-500' : ''}`}
                 />
               ) : item.start_date ? (
                 <span className="text-sm text-zinc-300">
@@ -988,11 +1008,10 @@ export function WorkItemDetailModal({
                   onChange={handleTargetDateChange}
                   data-testid={isEditingDetails ? 'edit-work-item-target-date-input' : 'work-item-target-date-input'}
                   aria-label="Work Item Target Date"
-                  className={`px-2 py-0.5 rounded text-sm border focus:outline-none cursor-pointer transition ${
-                    (isEditingDetails ? editTargetDate : item.target_date)
-                      ? 'text-zinc-200 bg-zinc-900 border-zinc-700'
-                      : 'text-zinc-500 bg-zinc-900 border-zinc-800'
-                  } ${isEditingDetails ? 'ring-1 ring-indigo-500 border-indigo-500' : ''}`}
+                  className={`px-2 py-0.5 rounded text-sm border focus:outline-none cursor-pointer transition ${(isEditingDetails ? editTargetDate : item.target_date)
+                    ? 'text-zinc-200 bg-zinc-900 border-zinc-700'
+                    : 'text-zinc-500 bg-zinc-900 border-zinc-800'
+                    } ${isEditingDetails ? 'ring-1 ring-indigo-500 border-indigo-500' : ''}`}
                 />
               ) : item.target_date ? (
                 <span className="text-sm text-zinc-300">
@@ -1094,6 +1113,60 @@ export function WorkItemDetailModal({
           </div>
         )}
 
+        {(item.source || onUpdateDetails) && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 bg-zinc-950/70 border border-zinc-800 rounded-lg">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <span className="text-[11px] text-zinc-500 flex items-center gap-1 shrink-0">
+                <Link2 aria-hidden="true" className="w-3.5 h-3.5 text-sky-400" />
+                <span>Source:</span>
+              </span>
+              {isEditingDetails ? (
+                <input
+                  type="text"
+                  value={editSource}
+                  onChange={e => setEditSource(e.target.value)}
+                  placeholder="Link to a Jira issue or Teams message"
+                  aria-label="Ticket source"
+                  className="w-full px-2 py-0.5 rounded bg-zinc-900 border border-indigo-500 text-xs font-mono text-zinc-200 focus:outline-none"
+                />
+              ) : sourceUrl ? (
+                <a
+                  href={sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={sourceUrl}
+                  aria-label={`Open ticket source in a new tab: ${sourceUrl}`}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-mono border transition min-w-0 max-w-full text-sky-400 hover:text-sky-300 bg-sky-950/30 border-sky-800/40 hover:border-sky-600/60"
+                >
+                  <span className="truncate">{sourceUrl}</span>
+                  <ExternalLink aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                </a>
+              ) : item.source ? (
+                <span className="text-xs font-mono text-zinc-400 truncate" title={item.source}>{item.source}</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsEditingDetails(true)}
+                  className="text-xs text-zinc-500 hover:text-zinc-300 italic transition cursor-pointer"
+                >
+                  Add source link…
+                </button>
+              )}
+            </div>
+            {!isEditingDetails && onUpdateDetails && item.source && (
+              <button
+                type="button"
+                onClick={() => setIsEditingDetails(true)}
+                title="Edit ticket source"
+                aria-label="Edit ticket source"
+                className="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition shrink-0 cursor-pointer"
+              >
+                <Edit3 aria-hidden="true" className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Description */}
         <div className="space-y-1">
           <div className="flex items-center justify-between">
@@ -1119,14 +1192,46 @@ export function WorkItemDetailModal({
               onClick={() => onUpdateDetails && setIsEditingDetails(true)}
               title={onUpdateDetails ? 'Click to edit description' : undefined}
               data-testid="work-item-description"
-              className={`p-3 rounded-lg bg-zinc-900/60 border border-zinc-800 text-sm text-zinc-300 whitespace-pre-wrap leading-relaxed ${
-                onUpdateDetails ? 'cursor-pointer hover:border-zinc-700 transition' : ''
-              }`}
+              className={`p-3 rounded-lg bg-zinc-900/60 border border-zinc-800 text-sm text-zinc-300 whitespace-pre-wrap leading-relaxed ${onUpdateDetails ? 'cursor-pointer hover:border-zinc-700 transition' : ''
+                }`}
             >
               {item.description || 'No description provided for this work item.'}
             </div>
           )}
         </div>
+
+        {!isSupport && (
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
+                Production deployment steps
+              </h4>
+              {!isEditingDetails && onUpdateDetails && (
+                <button
+                  type="button"
+                  onClick={() => setIsEditingDetails(true)}
+                  className="rounded px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer"
+                >
+                  Edit deployment steps
+                </button>
+              )}
+            </div>
+            {isEditingDetails ? (
+              <textarea
+                aria-label="Production deployment steps"
+                value={editDeploymentSteps}
+                onChange={e => setEditDeploymentSteps(e.target.value)}
+                placeholder="Record the steps and their required order. Enter 'No production deployment steps needed' if none apply."
+                rows={4}
+                className="w-full p-2.5 rounded-lg bg-zinc-950 border border-indigo-500 text-sm text-zinc-200 focus:outline-none resize-y leading-relaxed"
+              />
+            ) : (
+              <div className="p-3 rounded-lg bg-zinc-900/60 border border-zinc-800 text-sm text-zinc-300 whitespace-pre-wrap break-words leading-relaxed">
+                {item.deployment_steps?.trim() ? item.deployment_steps : 'No production deployment steps recorded.'}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Sub-tasks Section */}
         <div className="space-y-2 border-t border-zinc-800/80 pt-3">
@@ -1144,9 +1249,8 @@ export function WorkItemDetailModal({
                   key={subtask.key}
                   data-testid={`subtask-item-${subtask.key}`}
                   onClick={() => onSelectWorkItem?.(subtask.key)}
-                  className={`p-2 rounded-lg bg-zinc-950/60 border border-zinc-800/80 flex items-center justify-between gap-2.5 text-sm group ${
-                    onSelectWorkItem ? 'hover:border-indigo-500/40 hover:bg-zinc-900/40 cursor-pointer transition' : ''
-                  }`}
+                  className={`p-2 rounded-lg bg-zinc-950/60 border border-zinc-800/80 flex items-center justify-between gap-2.5 text-sm group ${onSelectWorkItem ? 'hover:border-indigo-500/40 hover:bg-zinc-900/40 cursor-pointer transition' : ''
+                    }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="font-mono font-bold text-xs sm:text-sm text-indigo-400 shrink-0">
@@ -1200,10 +1304,12 @@ export function WorkItemDetailModal({
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
                   <input
                     type="text"
-                    placeholder="Git SHA / Proof"
-                    value={progressProof}
-                    onChange={e => setProgressProof(e.target.value)}
-                    className="sm:w-44 px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-800 text-sm font-mono text-zinc-200 focus:outline-none focus:border-indigo-500"
+                    placeholder="GitHub commit or PR URL"
+                    aria-label="Git proof URL"
+                    title={GIT_PROOF_HELP}
+                    value={progressGitProof}
+                    onChange={e => setProgressGitProof(e.target.value)}
+                    className="sm:w-52 px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-800 text-sm font-mono text-zinc-200 focus:outline-none focus:border-indigo-500"
                   />
                   <input
                     type="text"
@@ -1302,10 +1408,12 @@ export function WorkItemDetailModal({
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                         <input
                           type="text"
-                          placeholder="Git SHA / Proof"
-                          value={editProgressProof}
-                          onChange={e => setEditProgressProof(e.target.value)}
-                          data-testid={`edit-progress-proof-${p.id}`}
+                          placeholder="GitHub commit or PR URL"
+                          aria-label="Git proof URL"
+                          title={GIT_PROOF_HELP}
+                          value={editProgressGitProof}
+                          onChange={e => setEditProgressGitProof(e.target.value)}
+                          data-testid={`edit-progress-git-proof-${p.id}`}
                           className="flex-1 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-sm font-mono text-zinc-200 focus:outline-none focus:border-indigo-500"
                         />
                         <input
@@ -1385,6 +1493,8 @@ export function WorkItemDetailModal({
                   )
                 }
 
+                const gitProofLink = p.git_proof ? parseGitProof(p.git_proof) : null
+
                 return (
                   <div
                     key={p.id || idx}
@@ -1394,12 +1504,25 @@ export function WorkItemDetailModal({
                     <div className="space-y-0.5 flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <StatusBadge status={p.status} isProgressEntry />
-                        {p.proof && (
-                          <span
-                            data-testid={`progress-proof-${p.id}`}
-                            className="font-mono text-[10px] bg-zinc-800 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-900/40 leading-none"
+                        {gitProofLink ? (
+                          <a
+                            href={gitProofLink.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={gitProofLink.href}
+                            data-testid={`progress-git-proof-${p.id}`}
+                            className="inline-flex max-w-full items-center gap-1 rounded border border-emerald-800/60 bg-emerald-950/40 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300 hover:bg-emerald-900/50 hover:underline focus-visible:outline focus-visible:outline-emerald-400"
                           >
-                            {p.proof}
+                            <span className="truncate">{gitProofLink.label}</span>
+                            <ExternalLink aria-hidden="true" className="h-3 w-3 shrink-0" />
+                          </a>
+                        ) : p.git_proof && (
+                          <span
+                            data-testid={`progress-git-proof-${p.id}`}
+                            title={p.git_proof}
+                            className="max-w-full truncate rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300"
+                          >
+                            {p.git_proof}
                           </span>
                         )}
                         {p.agent_id && (
@@ -1434,9 +1557,8 @@ export function WorkItemDetailModal({
                         {p.updated_by && (
                           <span
                             className="text-zinc-500 italic"
-                            title={`Edited ${p.updated_at ? formatDateTime(p.updated_at) : ''}${
-                              p.updated_by ? ` by ${p.updated_by}` : ''
-                            }`}
+                            title={`Edited ${p.updated_at ? formatDateTime(p.updated_at) : ''}${p.updated_by ? ` by ${p.updated_by}` : ''
+                              }`}
                           >
                             (edited)
                           </span>
@@ -1501,9 +1623,8 @@ export function WorkItemDetailModal({
                 <span
                   data-testid="context-staleness"
                   className="text-[10px] text-zinc-500 font-mono flex items-center gap-1"
-                  title={`Last updated: ${new Date(item.context.timestamp).toLocaleString()}${
-                    item.context.updated_by || item.context.user ? ` by ${item.context.updated_by || item.context.user}` : ''
-                  }`}
+                  title={`Last updated: ${new Date(item.context.timestamp).toLocaleString()}${item.context.updated_by || item.context.user ? ` by ${item.context.updated_by || item.context.user}` : ''
+                    }`}
                 >
                   <Clock className="w-3 h-3 text-zinc-500" />
                   <span>

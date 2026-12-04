@@ -394,13 +394,13 @@ class TestNinjaAPI:
         assert get_ctx.json()["updated_by"] == test_user.username
         assert "timestamp" in get_ctx.json()
 
-        # 4. Log Progress with Proof (git sha) and agent_id
+        # 4. Log progress with git_proof and agent_id.
         # Missing agent_id via API key is rejected with 400
         missing_who_res = ninja_client.post(
             f"/work-items/{item_key}/progress",
             json={
                 "summary": "Missing agent identifier",
-                "proof": "git:8f3a9e2",
+                "git_proof": "https://github.com/org/repo/commit/8f3a9e2",
                 "status": "in progress"
             },
             headers={"X-API-Key": raw_key}
@@ -413,7 +413,7 @@ class TestNinjaAPI:
             json={
                 "summary": "Implemented models and ran migrations",
                 "agent_id": "claude-code/sonnet/sess-1",
-                "proof": "git:8f3a9e2",
+                "git_proof": "https://github.com/org/repo/commit/8f3a9e2",
                 "status": "in progress"
             },
             headers={"X-API-Key": raw_key}
@@ -422,7 +422,7 @@ class TestNinjaAPI:
         prog_data = prog_res.json()
         assert prog_data["summary"] == "Implemented models and ran migrations"
         assert prog_data["agent_id"] == "claude-code/sonnet/sess-1"
-        assert prog_data["proof"] == "git:8f3a9e2"
+        assert prog_data["git_proof"] == "https://github.com/org/repo/commit/8f3a9e2"
         assert prog_data["status"] == "in progress"
         assert prog_data["created_by"] == test_user.username
         assert "created_at" in prog_data
@@ -435,7 +435,7 @@ class TestNinjaAPI:
         assert len(prog_list_res.json()) == 1
         assert prog_list_res.json()[0]["summary"] == "Implemented models and ran migrations"
         assert prog_list_res.json()[0]["agent_id"] == "claude-code/sonnet/sess-1"
-        assert prog_list_res.json()[0]["proof"] == "git:8f3a9e2"
+        assert prog_list_res.json()[0]["git_proof"] == "https://github.com/org/repo/commit/8f3a9e2"
         assert prog_list_res.json()[0]["created_by"] == test_user.username
         assert "created_at" in prog_list_res.json()[0]
 
@@ -445,7 +445,7 @@ class TestNinjaAPI:
             f"/api/work-items/{item_key}/progress",
             data={
                 "summary": "Human UI progress update",
-                "proof": "git:9a1b2c3",
+                "git_proof": "https://github.com/org/repo/pull/42",
                 "status": "review"
             },
             content_type="application/json"
@@ -610,7 +610,7 @@ class TestNinjaAPI:
                 "summary": "Initial step",
                 "agent_id": "agent-1",
                 "agent_hostname": "dev-host-01",
-                "proof": "git:abc1",
+                "git_proof": "https://github.com/org/repo/commit/8f3a9e2",
                 "status": "planned",
             },
             headers={"X-API-Key": raw_key}
@@ -630,7 +630,7 @@ class TestNinjaAPI:
                 "summary": "Updated step",
                 "agent_id": "agent-1-updated",
                 "agent_hostname": "dev-host-02",
-                "proof": "git:def2",
+                "git_proof": "https://github.com/org/repo/pull/42",
                 "status": "in progress",
             },
             headers={"X-API-Key": raw_key}
@@ -641,7 +641,7 @@ class TestNinjaAPI:
         assert updated["summary"] == "Updated step"
         assert updated["agent_id"] == "agent-1-updated"
         assert updated["agent_hostname"] == "dev-host-02"
-        assert updated["proof"] == "git:def2"
+        assert updated["git_proof"] == "https://github.com/org/repo/pull/42"
         assert updated["status"] == "in progress"
         assert updated["created_by"] == test_user.username
         assert updated["updated_by"] == test_user.username
@@ -671,7 +671,7 @@ class TestNinjaAPI:
         # other_user can create, edit, and delete their own progress entry
         other_post = ninja_client.post(
             f"/work-items/{item_key}/progress",
-            json={"summary": "Other user progress", "agent_id": "other-agent", "proof": "git:other1"},
+            json={"summary": "Other user progress", "agent_id": "other-agent"},
             headers={"X-API-Key": other_key}
         )
         assert other_post.status_code == 200
@@ -1698,8 +1698,6 @@ class TestNinjaAPI:
         )
         assert sup_patch.status_code == 200
         assert sup_patch.json()["session_url"] == new_url
-
-
 
 
 

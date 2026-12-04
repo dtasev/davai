@@ -4,6 +4,7 @@ import { Sprint, Release, WorkItem, DEFAULT_SPRINT_RELEASE_STATUSES, STANDARD_ST
 import { PriorityBadge, StatusBadge, formatStatus } from '../Common/Badge'
 import { Modal } from '../Common/Modal'
 import { TrackButton } from '../Common/TrackButton'
+import { ShowSubtasksCheckbox } from '../Common/ShowSubtasksCheckbox'
 
 function getStatusOrder(status: string | null | undefined): number {
   const s = (status || 'todo').toLowerCase().replace(/_/g, ' ').trim()
@@ -55,6 +56,7 @@ export function SprintDetailModal({
     sprint?.end_date ? sprint.end_date.slice(0, 10) : ''
   )
   const [isSaving, setIsSaving] = useState(false)
+  const [showSubtasks, setShowSubtasks] = useState(false)
 
   useEffect(() => {
     if (sprint) {
@@ -108,8 +110,9 @@ export function SprintDetailModal({
   }
 
   const linkedRelease = releases.find(r => r.id === sprint.release_id)
-  const sprintItems = workItems
-    .filter(item => item.sprint_id === sprint.id)
+  const allSprintItems = workItems.filter(item => item.sprint_id === sprint.id)
+  const shownSprintItems = allSprintItems
+    .filter(item => showSubtasks || !item.parent_key)
     .sort((a, b) => getStatusOrder(a.status) - getStatusOrder(b.status))
 
   return (
@@ -369,22 +372,23 @@ export function SprintDetailModal({
 
         {/* Included Work Items */}
         <div className="space-y-2 border-t border-zinc-800/80 pt-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <ListTodo className="w-3.5 h-3.5 text-emerald-400" />
               <h4 className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider">
-                Assigned Work Items ({sprintItems.length})
+                Work Items in This Sprint ({shownSprintItems.length})
               </h4>
             </div>
+            <ShowSubtasksCheckbox checked={showSubtasks} onChange={setShowSubtasks} />
           </div>
 
-          {sprintItems.length === 0 ? (
+          {shownSprintItems.length === 0 ? (
             <div className="text-center py-5 border border-dashed border-zinc-800 rounded-lg text-sm text-zinc-500">
-              No work items assigned to this sprint yet.
+              {allSprintItems.length > 0 ? 'Only subtasks are in this sprint.' : 'No work items in this sprint yet.'}
             </div>
           ) : (
             <div className="space-y-1.5 max-h-56 md:max-h-72 overflow-y-auto pr-1">
-              {sprintItems.map(item => (
+              {shownSprintItems.map(item => (
                 <div
                   key={item.key}
                   onClick={() => onSelectWorkItem(item)}

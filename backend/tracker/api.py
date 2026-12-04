@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 import django
 import ninja
 from ninja import NinjaAPI, Schema, errors
+from pydantic import Field
 from django.contrib.auth.models import User
 from django.db import transaction, connection
 from django.db.models import Subquery, OuterRef, Value, Q
@@ -232,6 +233,9 @@ class UpdateContextIn(Schema):
     summary: str
 
 
+GIT_PROOF_DESCRIPTION = "Full GitHub URL for the commit SHA or pull request."
+
+
 class ProgressOut(Schema):
     id: int
     work_item_key: str
@@ -239,7 +243,7 @@ class ProgressOut(Schema):
     agent_id: str = ""
     agent_hostname: str = ""
     summary: str
-    proof: str
+    git_proof: str = Field(description=GIT_PROOF_DESCRIPTION)
     status: str
     created_at: str
     updated_at: Optional[str] = None
@@ -278,7 +282,7 @@ class CreateProgressIn(Schema):
     summary: str
     agent_id: str = ""
     agent_hostname: str = ""  # Hostname of the machine on which the agent is running so the user can find the session again
-    proof: str = ""
+    git_proof: str = Field(default="", max_length=500, description=GIT_PROOF_DESCRIPTION)
     status: str = "in progress"
 
 
@@ -286,7 +290,7 @@ class UpdateProgressIn(Schema):
     summary: Optional[str] = None
     agent_id: Optional[str] = None
     agent_hostname: Optional[str] = None
-    proof: Optional[str] = None
+    git_proof: Optional[str] = Field(default=None, max_length=500, description=GIT_PROOF_DESCRIPTION)
     status: Optional[str] = None
 
 
@@ -311,6 +315,7 @@ class WorkItemListOut(Schema):
     watching: List[str]
     source: str
     session_url: str = ""
+    deployment_steps: str
     start_date: Optional[str] = None
     target_date: Optional[str] = None
     sprint_id: Optional[int] = None
@@ -421,6 +426,7 @@ class CreateWorkItemIn(Schema):
     active_assignee_username: Optional[str] = None
     source: str = ""
     session_url: str = ""
+    deployment_steps: str = Field(default="", description="Steps to deploy this work item to production.")
     start_date: Optional[datetime] = None
     target_date: Optional[datetime] = None
     sprint_id: Optional[int] = None
@@ -438,6 +444,7 @@ class UpdateWorkItemIn(Schema):
     active_assignee_username: Optional[str] = None
     source: Optional[str] = None
     session_url: Optional[str] = None
+    deployment_steps: Optional[str] = Field(default=None, description="Steps to deploy this work item to production.")
     start_date: Optional[datetime] = None
     target_date: Optional[datetime] = None
     sprint_id: Optional[int] = None
@@ -1137,7 +1144,8 @@ def create_work_item(request, payload: CreateWorkItemIn):
             start_date=payload.start_date,
             target_date=payload.target_date,
             sprint=sprint,
-            release=release
+            release=release,
+            deployment_steps=payload.deployment_steps if not payload.is_support else "",
         )
         if clean_status and clean_status != "todo":
             Progress.objects.create(
@@ -1201,6 +1209,8 @@ def update_work_item(request, key: str, payload: UpdateWorkItemIn):
     if "target_date" in payload.model_fields_set:
         item.target_date = payload.target_date
     if not item.is_support:
+        if payload.deployment_steps is not None:
+            item.deployment_steps = payload.deployment_steps
         if payload.sprint_id is not None:
             if payload.sprint_id == 0:
                 item.sprint = None
@@ -1425,7 +1435,7 @@ def _is_api_key_or_mcp_request(request) -> bool:
 @api.post("/work-items/{key}/progress", response=ProgressOut, auth=api_key_auth, summary="Log Progress Entry")
 def log_work_item_progress(request, key: str, payload: CreateProgressIn):
     """
-    Log a milestone or progress entry. If work is version controlled, proof should be a git sha or branch name.
+    Log a milestone or progress entry. Use the full GitHub URL for the commit SHA or pull request.
     """
     user = request.auth
     item = get_object_or_404(WorkItem, key=key.upper())
@@ -1446,7 +1456,7 @@ def log_work_item_progress(request, key: str, payload: CreateProgressIn):
         agent_id=clean_agent_id,
         agent_hostname=clean_agent_hostname,
         summary=payload.summary,
-        proof=payload.proof,
+        git_proof=payload.git_proof.strip(),
         status=clean_status
     )
 
@@ -1454,7 +1464,7 @@ def log_work_item_progress(request, key: str, payload: CreateProgressIn):
 @api.patch("/work-items/{key}/progress/{progress_id}", response=ProgressOut, auth=api_key_auth, summary="Update Progress Entry")
 def update_work_item_progress(request, key: str, progress_id: int, payload: UpdateProgressIn):
     """
-    Update an existing progress entry (e.g. to fix a typo or update proof/status).
+    Update an existing progress entry.
     Enforces ownership permissions: only staff or creator may edit.
     """
     user = request.auth
@@ -1474,8 +1484,8 @@ def update_work_item_progress(request, key: str, progress_id: int, payload: Upda
         progress.agent_id = payload.agent_id.strip()
     if payload.agent_hostname is not None:
         progress.agent_hostname = payload.agent_hostname.strip()
-    if payload.proof is not None:
-        progress.proof = payload.proof
+    if payload.git_proof is not None:
+        progress.git_proof = payload.git_proof.strip()
     if payload.status is not None:
         clean_status = payload.status.strip().lower()
         if clean_status not in ALL_PROGRESS_STATUSES:
@@ -2444,4 +2454,3 @@ def delete_tracked_item(request, tracked_id: int):
     tracked = get_object_or_404(TrackedItem, id=tracked_id, user=request.auth)
     tracked.delete()
     return {"success": True, "message": f"Tracked item {tracked_id} removed"}
-

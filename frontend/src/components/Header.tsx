@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard,
   Key,
-  Code2,
   Terminal,
   ExternalLink,
   ChevronRight,
@@ -288,22 +287,6 @@ export function Header({
                 <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 border-b border-zinc-800/80 mb-1">
                   APIs &amp; Docs
                 </div>
-
-                {/* GraphQL IDE */}
-                <a
-                  href="/graphql/"
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={() => setIsMenuOpen(false)}
-                  className="flex items-center justify-between px-3 py-2 text-sm text-zinc-300 hover:text-white hover:bg-zinc-800/70 transition"
-                  data-testid="graphql-link"
-                >
-                  <div className="flex items-center gap-2">
-                    <Code2 className="w-4 h-4 text-pink-400" />
-                    <span>GraphQL IDE</span>
-                  </div>
-                  <ExternalLink className="w-3.5 h-3.5 text-zinc-500" />
-                </a>
 
                 {/* Swagger API */}
                 <a

@@ -50,7 +50,7 @@ describe('Davai Frontend App with React Router', () => {
           agent_id: 'claude-code/sonnet/sess-1',
           agent_hostname: 'dev-host-1',
           summary: 'Completed models',
-          proof: 'git:e93f18a',
+          git_proof: 'https://github.com/org/repo/commit/e93f18ab1234',
           status: 'in progress',
           created_at: '2026-09-20T00:00:00Z',
           updated_by: null,
@@ -105,7 +105,7 @@ describe('Davai Frontend App with React Router', () => {
           const prog = mockWorkItem.progress.find((p: any) => p.id === 1)
           if (prog) {
             if (body.summary !== undefined) prog.summary = body.summary
-            if (body.proof !== undefined) prog.proof = body.proof
+            if (body.git_proof !== undefined) prog.git_proof = body.git_proof
             if (body.agent_id !== undefined) prog.agent_id = body.agent_id
             if (body.agent_hostname !== undefined) prog.agent_hostname = body.agent_hostname
             if (body.hostname !== undefined) prog.agent_hostname = body.hostname
@@ -165,6 +165,8 @@ describe('Davai Frontend App with React Router', () => {
           if (body.status) mockWorkItem.status = body.status
           if (body.title) mockWorkItem.title = body.title
           if (body.description !== undefined) mockWorkItem.description = body.description
+          if (body.source !== undefined) mockWorkItem.source = body.source
+          if (body.deployment_steps !== undefined) mockWorkItem.deployment_steps = body.deployment_steps
           if (body.priority) mockWorkItem.priority = body.priority
           if (body.sprint_id !== undefined) mockWorkItem.sprint_id = body.sprint_id === 0 ? null : body.sprint_id
           if (body.release_id !== undefined) mockWorkItem.release_id = body.release_id === 0 ? null : body.release_id
@@ -507,7 +509,7 @@ describe('Davai Frontend App with React Router', () => {
     return { ...result, router: memoryRouter }
   }
 
-  it('renders the header brand, github repo link, and menu with GraphQL and Swagger links', async () => {
+  it('renders the header brand, GitHub repository link, and Swagger link in the menu', async () => {
     await renderWithRouter(['/'])
     expect(screen.getByText('Davai')).toBeInTheDocument()
     expect(screen.getByText('Tracker')).toBeInTheDocument()
@@ -521,16 +523,10 @@ describe('Davai Frontend App with React Router', () => {
     // Menu button (triple horizontal bar)
     const menuButton = screen.getByTestId('nav-menu-button')
     expect(menuButton).toBeInTheDocument()
-    expect(screen.queryByTestId('graphql-link')).not.toBeInTheDocument()
     expect(screen.queryByTestId('swagger-link')).not.toBeInTheDocument()
 
     // Open menu
     fireEvent.click(menuButton)
-
-    const graphqlLink = screen.getByTestId('graphql-link')
-    expect(graphqlLink).toBeInTheDocument()
-    expect(graphqlLink).toHaveAttribute('href', '/graphql/')
-    expect(graphqlLink).toHaveAttribute('target', '_blank')
 
     const swaggerLink = screen.getByTestId('swagger-link')
     expect(swaggerLink).toBeInTheDocument()
@@ -539,7 +535,6 @@ describe('Davai Frontend App with React Router', () => {
 
     // Close menu with Escape
     fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByTestId('graphql-link')).not.toBeInTheDocument()
     expect(screen.queryByTestId('swagger-link')).not.toBeInTheDocument()
   })
 
@@ -614,7 +609,7 @@ describe('Davai Frontend App with React Router', () => {
     expect(screen.getByText('Specifications for AI data models')).toBeInTheDocument()
     expect(screen.getByText(/Unversioned, latest facts only/i)).toBeInTheDocument()
     expect(screen.getByTestId('context-staleness')).toBeInTheDocument()
-    expect(screen.getByText('git:e93f18a')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'org/repo · Commit e93f18a' })).toBeInTheDocument()
 
     // Dismiss modal
     const closeBtn = screen.getByRole('button', { name: /Close/i })
@@ -1556,14 +1551,15 @@ describe('Davai Frontend App with React Router', () => {
     // Progress entry exists
     expect(screen.getByTestId('progress-entry-1')).toBeInTheDocument()
     expect(screen.getByTestId('progress-summary-1')).toHaveTextContent('Completed models')
-    const proofBadge = screen.getByTestId('progress-proof-1')
+    const gitProofLink = screen.getByRole('link', { name: 'org/repo · Commit e93f18a' })
     const agentBadge = screen.getByTestId('progress-agent-id-1')
     const hostnameBadge = screen.getByTestId('progress-hostname-1')
-    expect(proofBadge).toHaveTextContent('git:e93f18a')
+    expect(gitProofLink).toHaveAttribute('href', 'https://github.com/org/repo/commit/e93f18ab1234')
+    expect(gitProofLink).toHaveAttribute('target', '_blank')
     expect(agentBadge).toHaveTextContent('claude-code/sonnet/sess-1')
     expect(hostnameBadge).toHaveTextContent('dev-host-1')
     expect(
-      Boolean(proofBadge.compareDocumentPosition(agentBadge) & Node.DOCUMENT_POSITION_FOLLOWING)
+      Boolean(gitProofLink.compareDocumentPosition(agentBadge) & Node.DOCUMENT_POSITION_FOLLOWING)
     ).toBe(true)
     expect(
       Boolean(agentBadge.compareDocumentPosition(hostnameBadge) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -1579,13 +1575,14 @@ describe('Davai Frontend App with React Router', () => {
 
     expect(screen.getByTestId('edit-progress-form-1')).toBeInTheDocument()
     const summaryInput = screen.getByTestId('edit-progress-summary-1')
-    const proofInput = screen.getByTestId('edit-progress-proof-1')
+    const gitProofInput = screen.getByTestId('edit-progress-git-proof-1')
     const agentInput = screen.getByTestId('edit-progress-agent-id-1')
     const hostnameInput = screen.getByTestId('edit-progress-hostname-1')
     const statusSelect = screen.getByTestId('edit-progress-status-1')
 
     fireEvent.change(summaryInput, { target: { value: 'Completed models and updated API' } })
-    fireEvent.change(proofInput, { target: { value: 'git:e93f18b' } })
+    expect(gitProofInput).toHaveValue('https://github.com/org/repo/commit/e93f18ab1234')
+    fireEvent.change(gitProofInput, { target: { value: 'https://github.com/org/repo/pull/42' } })
     fireEvent.change(agentInput, { target: { value: 'claude-code/sonnet/sess-2' } })
     fireEvent.change(hostnameInput, { target: { value: 'dev-host-2' } })
     fireEvent.change(statusSelect, { target: { value: 'planned' } })
@@ -1598,7 +1595,9 @@ describe('Davai Frontend App with React Router', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('edit-progress-form-1')).not.toBeInTheDocument()
       expect(screen.getByTestId('progress-summary-1')).toHaveTextContent('Completed models and updated API')
-      expect(screen.getByTestId('progress-proof-1')).toHaveTextContent('git:e93f18b')
+      expect(screen.getByRole('link', { name: 'org/repo · PR #42' })).toHaveAttribute(
+        'href', 'https://github.com/org/repo/pull/42'
+      )
       expect(screen.getByTestId('progress-agent-id-1')).toHaveTextContent('claude-code/sonnet/sess-2')
       expect(screen.getByTestId('progress-hostname-1')).toHaveTextContent('dev-host-2')
     })
@@ -1706,7 +1705,7 @@ describe('Davai Frontend App with React Router', () => {
           work_item_key: 'DAV-1',
           created_by: 'admin',
           summary: 'Old progress update',
-          proof: 'git:old',
+          git_proof: 'git:old',
           status: 'in progress',
           created_at: '2026-09-10T08:30:00Z',
           updated_by: null,
@@ -1717,7 +1716,7 @@ describe('Davai Frontend App with React Router', () => {
           work_item_key: 'DAV-1',
           created_by: 'admin',
           summary: 'New progress update',
-          proof: 'git:new',
+          git_proof: 'javascript:alert(1)',
           status: 'in progress',
           created_at: '2026-09-20T14:45:00Z',
           updated_by: null,
@@ -1743,6 +1742,10 @@ describe('Davai Frontend App with React Router', () => {
     const entries = screen.getAllByTestId(/^progress-entry-/)
     expect(entries[0]).toHaveAttribute('data-testid', 'progress-entry-2')
     expect(entries[1]).toHaveAttribute('data-testid', 'progress-entry-1')
+
+    expect(screen.getByTestId('progress-git-proof-1')).toHaveTextContent('git:old')
+    expect(screen.getByTestId('progress-git-proof-2')).toHaveTextContent('javascript:alert(1)')
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
 
     // Check date + time formatted as YYYY-MM-DD HH:MM
     expect(screen.getAllByText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/).length).toBe(2)
@@ -1820,7 +1823,7 @@ describe('Davai Frontend App with React Router', () => {
           work_item_key: 'DAV-1',
           created_by: 'tester',
           summary: 'Existing progress',
-          proof: '',
+           git_proof: '',
           status: 'in progress',
           created_at: '2026-09-20T10:00:00Z',
           updated_by: null,
@@ -1898,7 +1901,7 @@ describe('Davai Frontend App with React Router', () => {
 
     expect(onAddProgressMock).toHaveBeenCalledWith('DAV-1', {
       summary: 'Done',
-      proof: '',
+       git_proof: '',
       status: 'done'
     })
     expect(screen.queryByTestId('mark-done-confirm')).not.toBeInTheDocument()
@@ -2725,15 +2728,18 @@ describe('Davai Frontend App with React Router', () => {
     })
   })
 
-  it('sorts assigned work items in sprint and release detail views by status order (todo, planned, in progress, blocked, review, done, cancelled)', async () => {
+  it('sorts sprint and release work items by status and shows subtasks only on request', async () => {
     const unorderedItems: WorkItem[] = [
-      { ...mockWorkItem, id: 10, key: 'DAV-10', title: 'Cancelled Item', status: 'cancelled', sprint_id: 1, release_id: 1 },
+      { ...mockWorkItem, id: 10, key: 'DAV-10', title: 'Cancelled Item', status: 'cancelled', sprint_id: 1, release_id: 1, deployment_steps: 'Cancelled change steps' },
       { ...mockWorkItem, id: 11, key: 'DAV-11', title: 'Done Item', status: 'done', sprint_id: 1, release_id: 1 },
       { ...mockWorkItem, id: 12, key: 'DAV-12', title: 'Review Item', status: 'review', sprint_id: 1, release_id: 1 },
       { ...mockWorkItem, id: 13, key: 'DAV-13', title: 'Blocked Item', status: 'blocked', sprint_id: 1, release_id: 1 },
       { ...mockWorkItem, id: 14, key: 'DAV-14', title: 'In Progress Item', status: 'in progress', sprint_id: 1, release_id: 1 },
       { ...mockWorkItem, id: 15, key: 'DAV-15', title: 'Planned Item', status: 'planned', sprint_id: 1, release_id: 1 },
       { ...mockWorkItem, id: 16, key: 'DAV-16', title: 'Todo Item', status: 'todo', sprint_id: 1, release_id: 1 },
+      { ...mockWorkItem, id: 20, key: 'DAV-20', title: 'Included Subtask', parent_key: 'DAV-16', sprint_id: 1, release_id: 1, deployment_steps: 'Apply the subtask migration.' },
+      { ...mockWorkItem, id: 21, key: 'DAV-21', title: 'Sprint-only Item', sprint_id: 1, release_id: null },
+      { ...mockWorkItem, id: 22, key: 'DAV-22', title: 'Other Release Item', sprint_id: 1, release_id: 2 },
     ]
 
     const origFetch = globalThis.fetch
@@ -2767,6 +2773,9 @@ describe('Davai Frontend App with React Router', () => {
       'DAV-11', // done
       'DAV-10', // cancelled
     ])
+    expect(within(sprintModal).queryByText('Included Subtask')).not.toBeInTheDocument()
+    fireEvent.click(within(sprintModal).getByRole('checkbox', { name: 'Show subtasks' }))
+    expect(within(sprintModal).getByText('Included Subtask')).toBeInTheDocument()
 
     // 2. Check Release detail modal sorting
     await act(async () => {
@@ -2789,6 +2798,42 @@ describe('Davai Frontend App with React Router', () => {
       'DAV-11', // done
       'DAV-10', // cancelled
     ])
+    expect(within(releaseModal).queryByText('Included Subtask')).not.toBeInTheDocument()
+    expect(within(releaseModal).getByText('Sprint-only Item')).toBeInTheDocument()
+    expect(within(releaseModal).queryByText('Other Release Item')).not.toBeInTheDocument()
+    const draft = within(releaseModal).getByRole<HTMLTextAreaElement>('textbox', { name: 'Release deployment draft' }).value
+    expect(draft).toContain('DAV-20 — Included Subtask')
+    expect(draft).toContain('Apply the subtask migration.')
+    expect(draft).toContain('DAV-21 — Sprint-only Item')
+    expect(draft).toContain('No production deployment steps recorded.')
+    expect(draft).toContain('DAV-10 — Cancelled Item (Cancelled)\nCancelled. Exclude from deployment.')
+    expect(draft).not.toContain('Cancelled change steps')
+    expect(draft).not.toContain('DAV-22')
+    fireEvent.click(within(releaseModal).getByRole('checkbox', { name: 'Show subtasks' }))
+    expect(within(releaseModal).getByText('Included Subtask')).toBeInTheDocument()
+  })
+
+  it('saves production deployment steps and copies them from the release draft', async () => {
+    const steps = '1. Apply the database migration.\n2. Verify the application health check.'
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+    const { router } = await renderWithRouter(['/projects/DAV/items/DAV-1'])
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit deployment steps' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Production deployment steps' }), {
+      target: { value: steps }
+    })
+    fireEvent.click(screen.getByTestId('save-work-item-button'))
+    await screen.findByText(/1\. Apply the database migration/)
+
+    await act(async () => {
+      await router.navigate('/projects/DAV/releases/1')
+    })
+    const draft = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Release deployment draft' }).value
+    expect(draft).toContain(steps)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy deployment draft' }))
+    expect(await screen.findByText('Deployment draft copied.')).toBeInTheDocument()
+    expect(writeText).toHaveBeenCalledWith(draft)
   })
 
   it('excludes sprints and releases marked as "done" from WorkItemDetailModal dropdowns', () => {
@@ -3317,6 +3362,37 @@ describe('Davai Frontend App with React Router', () => {
     })
   })
 
+  it('saves a ticket source and opens it in a new tab without an iframe', async () => {
+    const sourceUrl = 'https://teams.microsoft.com/l/message/channel/123?groupId=456'
+    await renderWithRouter(['/projects/DAV/items/DAV-1'])
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add source link…' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Ticket source' }), {
+      target: { value: `  ${sourceUrl}  ` }
+    })
+    fireEvent.click(screen.getByTestId('save-work-item-button'))
+
+    const link = await screen.findByRole('link', { name: /Open ticket source in a new tab/ })
+    expect(link).toHaveAttribute('href', sourceUrl)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    fireEvent.click(link)
+    expect(screen.getByTestId('work-item-detail-modal')).toHaveAttribute('data-session-open', 'false')
+    expect(document.querySelector('iframe')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit ticket source' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Ticket source' }), { target: { value: '' } })
+    fireEvent.click(screen.getByTestId('save-work-item-button'))
+    expect(await screen.findByRole('button', { name: 'Add source link…' })).toBeInTheDocument()
+  })
+
+  it.each(['Support portal', 'javascript:alert(1)'])('shows %s as source text without a link', source => {
+    render(<WorkItemDetailModal item={{ ...mockWorkItem, source }} sprints={[]} releases={[]} onClose={vi.fn()} />)
+
+    expect(screen.getByText(source)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Open ticket source/ })).not.toBeInTheDocument()
+  })
+
   describe('session_url split-pane iframe in WorkItemDetailModal', () => {
     const sampleSessionUrl =
       'https://pi-lfcb.dtasev.co.uk/server/aHR0cHM6Ly9waS1sZmNiLmR0YXNldi5jby51aw/session/ses_ded3bdf8dffeD2RGxqDRs0IG0T'
@@ -3415,4 +3491,3 @@ describe('Davai Frontend App with React Router', () => {
     })
   })
 })
-

@@ -10,7 +10,8 @@ updated_by: User
 active_assignee: User|None
 assigned: 0 -> many User
 watching: 0 -> many User
-source: link or description of the source of this work item
+source: full URL to the original ticket or message, or plain text that names the source
+deployment_steps: steps to deploy this work item to production
 start_date: datetime, this is for planning, related to showing in a timeline or sprint
 target_date: datetime, on the other end of start_date
 sprint: Sprint
@@ -59,7 +60,7 @@ model Progress:
 work_item: WorkItem
 created_by: User
 summary: str
-proof: str
+git_proof: str # Full GitHub URL for the commit SHA or pull request.
 status: str (COMPLETED, IN_PROGRESS, BLOCKED, FAILED)
 created_at: datetime
 updated_by: User?
